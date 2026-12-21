@@ -277,20 +277,49 @@
       color: var(--faint);
     }
 
+    .ai-actions {
+      display: grid;
+      gap: 8px;
+    }
+    .ai-paste,
     .ai-copy {
       width: 100%;
       border: 0;
       border-radius: 14px;
-      background: var(--emerald);
-      color: #04140A;
       font-size: 16px;
       font-weight: 760;
-      padding: 14px 12px;
+      padding: 15px 12px;
+      min-height: 52px;
+      line-height: 1.25;
+    }
+    .ai-paste {
+      background: var(--emerald);
+      color: #04140A;
+    }
+    .ai-copy {
+      background: rgba(99,102,241,0.18);
+      color: #C7D2FE;
+      border: 1px solid rgba(99,102,241,0.38);
     }
     .ai-hint {
       margin: 10px 2px 0;
       color: var(--muted);
       font-size: 13px;
+      line-height: 1.45;
+    }
+    .parse-preview {
+      margin: 0 0 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(34,197,94,0.14);
+      color: var(--emerald);
+      font-size: 13px;
+      line-height: 1.45;
+      font-variant-numeric: tabular-nums;
+    }
+    .paste-area {
+      min-height: 168px;
+      resize: vertical;
       line-height: 1.45;
     }
     .sub-row {
@@ -588,8 +617,11 @@
 
     <p class="section-title">自備 AI 拍照分析</p>
     <section class="card">
-      <button class="ai-copy" id="copyPrompt" type="button">一鍵複製 AI 拍照提示詞</button>
-      <p class="ai-hint">把提示詞貼到你自己的 Gemini、ChatGPT 或 Claude，再傳食物照片。點 AI 回覆裡的連結，就會自動記到這一頁。</p>
+      <div class="ai-actions">
+        <button class="ai-paste" id="pasteAi" type="button">貼上 AI 結果自動記帳</button>
+        <button class="ai-copy" id="copyPrompt" type="button">一鍵複製 AI 拍照提示詞</button>
+      </div>
+      <p class="ai-hint">複製提示詞貼給 Gemini／ChatGPT 傳食物照，再複製整段回覆回來點「貼上 AI 結果自動記帳」就完成。</p>
       <div class="sub-row">
         <button class="sub-btn" id="tryAuto" type="button">試玩自動記帳</button>
         <button class="sub-btn" id="openManual" type="button">手動補記</button>
@@ -602,9 +634,9 @@
       <div class="empty" id="emptyState">
         今天還沒有餐點。三步驟就能開始：
         <ol>
-          <li>複製提示詞</li>
-          <li>貼到 Gemini 或 ChatGPT，並傳送食物照</li>
-          <li>點 AI 給的連結，自動記帳</li>
+          <li>複製提示詞，貼給 Gemini 或 ChatGPT，並傳送食物照</li>
+          <li>複製整段 AI 回覆</li>
+          <li>回到這一頁，點「貼上 AI 結果自動記帳」</li>
         </ol>
       </div>
       <div id="mealList"></div>
@@ -640,6 +672,23 @@
       <div class="sheet-actions">
         <button class="btn-cancel" id="closeSettings" type="button">取消</button>
         <button class="btn-save" id="saveSettings" type="button">儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="pasteOverlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pasteTitle">
+      <div class="grab"></div>
+      <h2 id="pasteTitle">貼上 AI 回覆</h2>
+      <p class="hint-sm">長按下方欄位貼上整段回覆。辨識成功會立刻顯示預覽。</p>
+      <div class="parse-preview" id="parsePreview" hidden></div>
+      <div class="field">
+        <label for="pasteText">AI 回覆內容</label>
+        <textarea id="pasteText" class="paste-area" rows="8" placeholder="長按貼上整段 Gemini 或 ChatGPT 回覆都可以"></textarea>
+      </div>
+      <div class="sheet-actions">
+        <button class="btn-cancel" id="closePaste" type="button">取消</button>
+        <button class="btn-save" id="parsePaste" type="button">解析並記帳</button>
       </div>
     </div>
   </div>
@@ -897,17 +946,19 @@
           "",
           "請完成以下事項：",
           "1. 列出照片中可辨識的每一項食物，以及大約份量。",
-          "2. 估算整餐營養素：kcal（熱量）、p（蛋白質，公克）、c（碳水，公克）、f（脂肪，公克）、fb（膳食纖維，公克）。",
-          "3. 在回覆最後輸出一個可點擊的 Markdown 連結，格式必須完全如下：",
+          "2. 用繁體中文寫出整餐營養拆解：熱量、蛋白質、碳水、脂肪、膳食纖維。",
+          "3. 在回覆最後單獨輸出一行，格式必須完全如下，數字不要加單位：",
           "",
-          "[點此一鍵記帳 →](https://gu8300.github.io/cal-log/?add=1&name=<URL編碼餐點名稱>&kcal=<熱量>&p=<蛋白質>&c=<碳水>&f=<脂肪>&fb=<纖維>)",
+          "CAL_LOG|餐點名稱|熱量|蛋白質|碳水|脂肪|膳食纖維",
+          "",
+          "範例：",
+          "CAL_LOG|雞腿便當|780|42|85|28|5",
           "",
           "規則：",
-          "- name 必須先做 URL 編碼（encodeURIComponent），編碼後不可含空白。例如「雞腿便當」應寫成 %E9%9B%9E%E8%85%BF%E4%BE%BF%E7%95%B6。",
-          "- kcal、p、c、f、fb 只填數字，不要加單位。",
-          "- 熱量請四捨五入為整數；蛋白質、碳水、脂肪、膳食纖維可保留到小數一位。",
-          "- 若某項無法判斷，請給合理估計，不要省略任何參數。",
-          "- 連結必須是完整可點擊的 Markdown，讓我點一下就能自動記帳。",
+          "- 熱量、蛋白質、碳水、脂肪、膳食纖維只填數字，不要加 kcal 或 g。",
+          "- 熱量請四捨五入為整數；蛋白質、碳水、脂肪、膳食纖維最多保留到小數一位。",
+          "- 若某項無法判斷，請給合理估計，不要省略任何欄位。",
+          "- 最後一行必須是完整的 CAL_LOG 資料列，方便我複製整段回覆後自動記帳。",
           "- 不要輸出簡體中文。"
         ].join("\n");
       }
@@ -1014,6 +1065,293 @@
           ts: Date.now(),
           time: taipeiTime(new Date())
         };
+      }
+
+      function toHalfWidth(text) {
+        return String(text || "").replace(/[０-９．]/g, function (ch) {
+          if (ch === "．") return ".";
+          return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0);
+        });
+      }
+
+      function decodeLoose(value) {
+        var text = String(value || "").replace(/\+/g, " ");
+        try {
+          return decodeURIComponent(text);
+        } catch (err) {
+          try {
+            return decodeURIComponent(text.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"));
+          } catch (err2) {
+            return text;
+          }
+        }
+      }
+
+      function stripNumber(token) {
+        var text = toHalfWidth(token).replace(/,/g, "").trim();
+        var match = text.match(/-?\d+(?:\.\d+)?/);
+        if (!match) return null;
+        var num = Number(match[0]);
+        return isFinite(num) ? num : null;
+      }
+
+      function cleanMealName(name) {
+        var text = String(name || "").replace(/\s+/g, " ").trim();
+        text = text.replace(/^[「『"'`]+|[」』"'`]+$/g, "").trim();
+        if (!text) text = "未命名餐點";
+        if (text.length > 80) text = text.slice(0, 80);
+        return text;
+      }
+
+      function mealFromParts(name, kcal, p, c, f, fb, requireMacros) {
+        var kcalNum = stripNumber(kcal);
+        if (kcalNum == null) return null;
+        var pNum = p == null || String(p).trim() === "" ? (requireMacros ? null : 0) : stripNumber(p);
+        var cNum = c == null || String(c).trim() === "" ? (requireMacros ? null : 0) : stripNumber(c);
+        var fNum = f == null || String(f).trim() === "" ? (requireMacros ? null : 0) : stripNumber(f);
+        var fbNum = fb == null || String(fb).trim() === "" ? (requireMacros ? null : 0) : stripNumber(fb);
+        if (requireMacros && (pNum == null || cNum == null || fNum == null || fbNum == null)) return null;
+        if (pNum == null) pNum = 0;
+        if (cNum == null) cNum = 0;
+        if (fNum == null) fNum = 0;
+        if (fbNum == null) fbNum = 0;
+        return {
+          name: cleanMealName(name),
+          kcal: roundKcal(kcalNum),
+          p: roundMacro(pNum),
+          c: roundMacro(cNum),
+          f: roundMacro(fNum),
+          fb: roundMacro(fbNum)
+        };
+      }
+
+      function parseCalLogLine(raw) {
+        var text = toHalfWidth(raw).replace(/｜/g, "|");
+        var match = text.match(/CAL[_\s-]?LOG\s*\|\s*([^|\n\r]+)\s*\|\s*([^|\n\r]+)\s*\|\s*([^|\n\r]+)\s*\|\s*([^|\n\r]+)\s*\|\s*([^|\n\r]+)\s*\|\s*([^|\n\r]+)/i);
+        if (!match) return null;
+        return mealFromParts(match[1], match[2], match[3], match[4], match[5], match[6], true);
+      }
+
+      function extractJsonObjects(raw) {
+        var text = String(raw || "");
+        var found = [];
+        for (var i = 0; i < text.length; i++) {
+          if (text.charAt(i) !== "{") continue;
+          var depth = 0;
+          var inStr = false;
+          var escape = false;
+          for (var j = i; j < text.length; j++) {
+            var ch = text.charAt(j);
+            if (inStr) {
+              if (escape) escape = false;
+              else if (ch === "\\") escape = true;
+              else if (ch === "\"") inStr = false;
+              continue;
+            }
+            if (ch === "\"") inStr = true;
+            else if (ch === "{") depth += 1;
+            else if (ch === "}") {
+              depth -= 1;
+              if (depth === 0) {
+                found.push(text.slice(i, j + 1));
+                i = j;
+                break;
+              }
+            }
+          }
+        }
+        return found;
+      }
+
+      function parseJsonMeal(raw) {
+        var blobs = extractJsonObjects(raw);
+        for (var i = 0; i < blobs.length; i++) {
+          try {
+            var obj = JSON.parse(blobs[i]);
+            if (!obj || typeof obj !== "object" || Array.isArray(obj)) continue;
+            if (obj.kcal == null && obj.name == null) continue;
+            var meal = mealFromParts(obj.name, obj.kcal, obj.p, obj.c, obj.f, obj.fb, false);
+            if (meal) return meal;
+          } catch (err) {}
+        }
+        return null;
+      }
+
+      function parseQueryMap(query) {
+        var map = {};
+        String(query || "").replace(/^\?/, "").split("&").forEach(function (pair) {
+          if (!pair) return;
+          var idx = pair.indexOf("=");
+          var key = decodeLoose(idx >= 0 ? pair.slice(0, idx) : pair).trim().toLowerCase();
+          var val = decodeLoose(idx >= 0 ? pair.slice(idx + 1) : "");
+          if (key) map[key] = val;
+        });
+        return map;
+      }
+
+      function mealFromQueryMap(map) {
+        if (!map) return null;
+        if (String(map.add || "") !== "1" && map.kcal == null && map.name == null) return null;
+        if (map.kcal == null && map.name == null) return null;
+        return mealFromParts(map.name, map.kcal, map.p, map.c, map.f, map.fb, false);
+      }
+
+      function collectTextVariants(raw) {
+        var base = String(raw || "").replace(/&amp;/g, "&").replace(/[\u2010-\u2015\u2212]/g, "-");
+        var variants = [base];
+        var current = base;
+        for (var i = 0; i < 2; i++) {
+          var decoded = decodeLoose(current);
+          if (decoded === current) break;
+          variants.push(decoded);
+          current = decoded;
+        }
+        return variants;
+      }
+
+      function parseUrlMeal(raw) {
+        var variants = collectTextVariants(raw);
+        for (var v = 0; v < variants.length; v++) {
+          var text = variants[v];
+          var queryMatch = text.match(/[?&]add=1(?:&[^\s)\]>'"]*)?/i) || text.match(/\badd=1(?:&[^\s)\]>'"]*)?/i);
+          if (queryMatch) {
+            var meal = mealFromQueryMap(parseQueryMap(queryMatch[0].replace(/^[?&]/, "")));
+            if (meal && (meal.kcal > 0 || meal.name !== "未命名餐點")) return meal;
+          }
+          var urlRe = /https?:\/\/[^\s)\]>'"]+/gi;
+          var urlMatch;
+          while ((urlMatch = urlRe.exec(text))) {
+            var href = urlMatch[0];
+            var qIndex = href.indexOf("?");
+            if (qIndex < 0) continue;
+            var params = parseQueryMap(href.slice(qIndex + 1));
+            if (params.q) {
+              var nested = parseUrlMeal(params.q);
+              if (nested) return nested;
+            }
+            if (/cal-log/i.test(href) || params.add === "1") {
+              var fromUrl = mealFromQueryMap(params);
+              if (fromUrl) return fromUrl;
+            }
+          }
+          if (/cal-log/i.test(text)) {
+            var loose = text.match(/cal-log\/?\??([^\s)\]>'"]+)/i);
+            if (loose && /add=1/i.test(loose[1])) {
+              var fromLoose = mealFromQueryMap(parseQueryMap(loose[1].replace(/^[^?]*\?/, "").replace(/^\?/, "")));
+              if (fromLoose) return fromLoose;
+            }
+          }
+        }
+        return null;
+      }
+
+      function labeledNumber(text, labels) {
+        for (var i = 0; i < labels.length; i++) {
+          var re = new RegExp(labels[i] + "[^\\d\\n]{0,18}(\\d+(?:\\.\\d+)?)");
+          var match = text.match(re);
+          if (match) return Number(match[1]);
+        }
+        return null;
+      }
+
+      function extractNaturalName(text) {
+        var match = text.match(/(?:餐點名稱|餐點|菜名|名稱|食物)\s*[:：]\s*([^\n]+)/);
+        if (match) return cleanMealName(match[1].replace(/[。．.]+$/, ""));
+        var lines = String(text || "").split(/\n+/);
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].replace(/^#+\s*/, "").replace(/^\*+\s*/, "").trim();
+          if (!line) continue;
+          if (/熱量|蛋白質|碳水|脂肪|纖維|kcal|CAL_LOG/i.test(line)) continue;
+          if (line.length > 40) continue;
+          return cleanMealName(line);
+        }
+        return "未命名餐點";
+      }
+
+      function parseNaturalMeal(raw) {
+        var text = toHalfWidth(raw);
+        var kcal = labeledNumber(text, ["熱量", "卡路里", "大卡"]);
+        var p = labeledNumber(text, ["蛋白質"]);
+        var c = labeledNumber(text, ["碳水化合物", "碳水"]);
+        var f = labeledNumber(text, ["脂肪"]);
+        var fb = labeledNumber(text, ["膳食纖維", "纖維"]);
+        if (kcal == null) return null;
+        var macroHits = [p, c, f, fb].filter(function (n) { return n != null; }).length;
+        var name = extractNaturalName(text);
+        if (macroHits < 2 && name === "未命名餐點") return null;
+        return mealFromParts(name, kcal, p, c, f, fb, false);
+      }
+
+      function parseAiText(raw) {
+        if (raw == null) return null;
+        var text = String(raw).trim();
+        if (!text) return null;
+        return parseCalLogLine(text) || parseJsonMeal(text) || parseUrlMeal(text) || parseNaturalMeal(text);
+      }
+
+      function mealFromParsed(parsed) {
+        return {
+          id: uid(),
+          name: parsed.name,
+          kcal: parsed.kcal,
+          p: parsed.p,
+          c: parsed.c,
+          f: parsed.f,
+          fb: parsed.fb,
+          note: "",
+          ts: Date.now(),
+          time: taipeiTime(new Date())
+        };
+      }
+
+      function logAutoMeal(state, parsed) {
+        var meal = mealFromParsed(parsed);
+        var dup = findRecentDuplicate(state, meal);
+        if (dup) {
+          render(state);
+          return false;
+        }
+        addMeal(state, meal);
+        render(state);
+        showToast("已自動記帳：" + meal.name + "（" + meal.kcal + " kcal）", function () {
+          removeMealById(state, meal.id);
+          render(state);
+          hideToast();
+        });
+        return true;
+      }
+
+      function previewText(parsed) {
+        return "已辨識：" + parsed.name + "｜" + parsed.kcal + " kcal｜蛋 " + fmtMacro(parsed.p) + "g・碳 " + fmtMacro(parsed.c) + "g・脂 " + fmtMacro(parsed.f) + "g・纖 " + fmtMacro(parsed.fb) + "g";
+      }
+
+      function updateParsePreview() {
+        var preview = $("parsePreview");
+        var parsed = parseAiText($("pasteText").value);
+        if (!parsed) {
+          preview.hidden = true;
+          preview.textContent = "";
+          return null;
+        }
+        preview.hidden = false;
+        preview.textContent = previewText(parsed);
+        return parsed;
+      }
+
+      function openPasteSheet(prefill) {
+        $("pasteText").value = prefill || "";
+        updateParsePreview();
+        openOverlay("pasteOverlay");
+        setTimeout(function () {
+          $("pasteText").focus();
+        }, 240);
+      }
+
+      function readClipboardText() {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          return navigator.clipboard.readText();
+        }
+        return Promise.reject(new Error("clipboard unavailable"));
       }
 
       function setBar(fillId, barId, eaten, target, isMacro) {
@@ -1251,10 +1589,41 @@
           showToast("已儲存額度設定");
         });
 
+        $("pasteAi").addEventListener("click", function () {
+          readClipboardText().then(function (text) {
+            var parsed = parseAiText(text);
+            if (parsed) {
+              logAutoMeal(state, parsed);
+              return;
+            }
+            openPasteSheet(text || "");
+          }).catch(function () {
+            openPasteSheet("");
+          });
+        });
+
         $("copyPrompt").addEventListener("click", function () {
           copyText(buildPrompt()).then(function (ok) {
             showToast(ok ? "已複製 AI 拍照提示詞" : "複製失敗，請再試一次");
           });
+        });
+
+        $("pasteText").addEventListener("input", updateParsePreview);
+        $("pasteText").addEventListener("paste", function () {
+          setTimeout(updateParsePreview, 0);
+        });
+        $("closePaste").addEventListener("click", function () { closeOverlay("pasteOverlay"); });
+        $("pasteOverlay").addEventListener("click", function (ev) {
+          if (ev.target === $("pasteOverlay")) closeOverlay("pasteOverlay");
+        });
+        $("parsePaste").addEventListener("click", function () {
+          var parsed = parseAiText($("pasteText").value);
+          if (!parsed) {
+            showToast("無法辨識餐點，請確認已貼上完整 AI 回覆");
+            return;
+          }
+          closeOverlay("pasteOverlay");
+          logAutoMeal(state, parsed);
         });
 
         $("tryAuto").addEventListener("click", function () {
