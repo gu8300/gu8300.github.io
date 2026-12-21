@@ -1,0 +1,318 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-21T15:00:00+08:00",
+  "watchShortcutName": "開始肌力訓練",
+  "sessions": {
+    "A": {
+      "title": "推＋大腿前側",
+      "alternatives": [
+        "啞鈴臥推",
+        "機械胸推",
+        "史密斯臥推",
+        "哈克深蹲"
+      ],
+      "exercises": [
+        {
+          "sub": null,
+          "weightLabel": null,
+          "weightStepKg": 2.5,
+          "dropSetLast": false,
+          "homeOptional": false,
+          "supersetPair": null,
+          "id": "bench",
+          "name": "槓鈴臥推",
+          "sets": 4,
+          "reps": "8-10",
+          "defaultReps": 8,
+          "defaultWeightKg": 51.6,
+          "restSec": 90,
+          "lastSession": {
+            "date": "12/21",
+            "text": "51.6 kg × 5/8/8/8"
+          }
+        },
+        {
+          "sub": null,
+          "weightLabel": null,
+          "weightStepKg": 2.5,
+          "dropSetLast": false,
+          "homeOptional": false,
+          "supersetPair": null,
+          "id": "legpress",
+          "name": "45度腿推",
+          "sets": 4,
+          "reps": "10-12",
+          "defaultReps": 12,
+          "defaultWeightKg": 67.8,
+          "restSec": 90,
+          "lastSession": {
+            "date": "12/21",
+            "text": "67.8 kg × 12/12/12/12"
+          }
+        },
+        {
+          "sub": "Gymleco 336 Front Press",
+          "weightLabel": "最上片",
+          "weightStepKg": 2.5,
+          "dropSetLast": false,
+          "homeOptional": false,
+          "supersetPair": null,
+          "id": "shoulder",
+          "name": "坐姿肩推",
+          "sets": 3,
+          "reps": "10",
+          "defaultReps": 10,
+          "defaultWeightKg": null,
+          "restSec": 90,
+          "lastSession": {
+            "date": "12/21",
+            "text": "最上片 × 10/10/10"
+          }
+        },
+        {
+          "sub": "上次用 Matrix L8",
+          "weightLabel": null,
+          "weightStepKg": 2.5,
+          "dropSetLast": true,
+          "homeOptional": false,
+          "supersetPair": null,
+          "id": "legext",
+          "name": "腿伸展",
+          "sets": 3,
+          "reps": "12",
+          "defaultReps": 12,
+          "defaultWeightKg": 35,
+          "restSec": 60,
+          "lastSession": {
+            "date": "12/14",
+            "text": "32.5×15・35×12・35×20"
+          }
+        },
+        {
+          "sub": "上次用 Matrix A5",
+          "weightLabel": null,
+          "weightStepKg": 2.5,
+          "dropSetLast": true,
+          "homeOptional": false,
+          "supersetPair": null,
+          "id": "triceps",
+          "name": "三頭伸展機",
+          "sets": 3,
+          "reps": "12",
+          "defaultReps": 12,
+          "defaultWeightKg": 22.7,
+          "restSec": 60,
+          "lastSession": {
+            "date": "12/14",
+            "text": "18.1×12・22.7×10・22.7×10"
+          }
+        },
+        {
+          "sub": null,
+          "weightLabel": "徒手",
+          "weightStepKg": 2.5,
+          "dropSetLast": false,
+          "homeOptional": true,
+          "supersetPair": null,
+          "id": "deadbug",
+          "name": "死蟲式",
+          "sets": 3,
+          "reps": "10",
+          "defaultReps": 10,
+          "defaultWeightKg": null,
+          "restSec": 45,
+          "lastSession": {
+            "date": "12/14",
+            "text": "徒手 × 10/10/10・在家做"
+          }
+        },
+        {
+          "sub": "啞鈴",
+          "weightLabel": null,
+          "weightStepKg": 1,
+          "dropSetLast": false,
+          "homeOptional": false,
+          "supersetPair": null,
+          "id": "wrist",
+          "name": "反向手腕彎舉",
+          "sets": 3,
+          "reps": "15",
+          "defaultReps": 15,
+          "defaultWeightKg": 2,
+          "restSec": 45,
+          "lastSession": {
+            "date": "12/16",
+            "text": "2 kg × 15・共 3 組"
+          }
+        }
+      ]
+    },
+    "B": {
+      "title": "拉＋後側鏈",
+      "alternatives": [
+        "滑輪下拉",
+        "坐姿划船",
+        "單臂啞鈴划船",
+        "俯臥腿彎舉"
+      ],
+      "exercises": [
+        {
+          "sub": "上次用 Panatta Lat Pulldown",
+          "weightLabel": null,
+          "weightStepKg": 2.5,
+          "dropSetLast": false,
+          "homeOptional": false,
+          "supersetPair": null,
+          "id": "pulldown",
+          "name": "下拉",
+          "sets": 4,
+          "reps": "10",
+          "defaultReps": 10,
+          "defaultWeightKg": 25,
+          "restSec": 90,
+          "lastSession": {
+            "date": "12/16",
+            "text": "15×20・20×20・25×12・25×12"
+          }
+        },
+        {
+          "sub": "上次用 Panatta Rowing B3",
+          "weightLabel": null,
+          "weightStepKg": 2.5,
+          "dropSetLast": false,
+          "homeOptional": false,
+          "supersetPair": null,
+          "id": "row",
+          "name": "坐姿划船",
+          "sets": 3,
+          "reps": "10-12",
+          "defaultReps": 12,
+          "defaultWeightKg": 15,
+          "restSec": 90,
+          "lastSession": {
+            "date": "12/16",
+            "text": "20×9.5・15×12・15×12"
+          }
+        },
+        {
+          "sub": "上次用 Matrix 後三角訓練機",
+          "weightLabel": null,
+          "weightStepKg": 2.5,
+          "dropSetLast": true,
+          "homeOptional": false,
+          "supersetPair": null,
+          "id": "revfly",
+          "name": "反向飛鳥",
+          "sets": 3,
+          "reps": "12-15",
+          "defaultReps": 12,
+          "defaultWeightKg": 23,
+          "restSec": 60,
+          "lastSession": {
+            "date": "12/16",
+            "text": "18×12・23×10・23×5"
+          }
+        },
+        {
+          "sub": "Life Fitness L9",
+          "weightLabel": null,
+          "weightStepKg": 2.5,
+          "dropSetLast": true,
+          "homeOptional": false,
+          "supersetPair": null,
+          "id": "legcurl",
+          "name": "坐姿腿彎舉",
+          "sets": 3,
+          "reps": "12",
+          "defaultReps": 12,
+          "defaultWeightKg": 30,
+          "restSec": 60,
+          "lastSession": {
+            "date": "12/16",
+            "text": "30×12・30×20・35×15"
+          }
+        },
+        {
+          "sub": null,
+          "weightLabel": null,
+          "weightStepKg": 2.5,
+          "dropSetLast": true,
+          "homeOptional": false,
+          "supersetPair": {
+            "first": "外展機",
+            "second": "內收機",
+            "secondDefaultWeightKg": 36
+          },
+          "id": "abd",
+          "name": "外展機＋內收機",
+          "sets": 3,
+          "reps": "12",
+          "defaultReps": 12,
+          "defaultWeightKg": 50,
+          "restSec": 60,
+          "lastSession": {
+            "date": "12/16",
+            "text": "外展 50×12/12/14・內收 36×12/12/20"
+          }
+        },
+        {
+          "sub": null,
+          "weightLabel": null,
+          "weightStepKg": 2.5,
+          "dropSetLast": true,
+          "homeOptional": false,
+          "supersetPair": null,
+          "id": "biceps",
+          "name": "機械二頭彎舉",
+          "sets": 3,
+          "reps": "12",
+          "defaultReps": 12,
+          "defaultWeightKg": 30,
+          "restSec": 60,
+          "lastSession": {
+            "date": "12/16",
+            "text": "20×15・30×12・30×12"
+          }
+        },
+        {
+          "sub": null,
+          "weightLabel": "徒手",
+          "weightStepKg": 2.5,
+          "dropSetLast": false,
+          "homeOptional": true,
+          "supersetPair": null,
+          "id": "birddog",
+          "name": "鳥狗式",
+          "sets": 3,
+          "reps": "10",
+          "defaultReps": 10,
+          "defaultWeightKg": null,
+          "restSec": 45,
+          "lastSession": {
+            "date": "12/14",
+            "text": "徒手 × 10/10/10・在家做"
+          }
+        },
+        {
+          "sub": "啞鈴",
+          "weightLabel": null,
+          "weightStepKg": 1,
+          "dropSetLast": false,
+          "homeOptional": false,
+          "supersetPair": null,
+          "id": "wristb",
+          "name": "反向手腕彎舉",
+          "sets": 3,
+          "reps": "15",
+          "defaultReps": 15,
+          "defaultWeightKg": 2,
+          "restSec": 45,
+          "lastSession": {
+            "date": "12/16",
+            "text": "2 kg × 15・共 3 組"
+          }
+        }
+      ]
+    }
+  }
+}
