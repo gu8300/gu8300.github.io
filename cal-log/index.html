@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="飲食記帳">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2322C55E'/%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2322C55E'/%3E%3C/svg%3E">
+  <title>飲食拍照記帳</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --bg-elev: #0A0A0C;
+      --card-a: #141418;
+      --card-b: #1C1C22;
+      --line: rgba(255,255,255,0.08);
+      --text: #F5F5F7;
+      --muted: #A1A1AA;
+      --faint: #71717A;
+      --emerald: #22C55E;
+      --indigo: #6366F1;
+      --amber: #F59E0B;
+      --red: #EF4444;
+      --radius: 16px;
+      --safe-t: env(safe-area-inset-top, 0px);
+      --safe-r: env(safe-area-inset-right, 0px);
+      --safe-b: env(safe-area-inset-bottom, 0px);
+      --safe-l: env(safe-area-inset-left, 0px);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", "Helvetica Neue", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    body {
+      min-height: 100dvh;
+      background:
+        radial-gradient(1200px 480px at 50% -120px, rgba(99,102,241,0.10), transparent 60%),
+        var(--bg);
+    }
+    button, input, textarea {
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .num, .badge, .kcal, .macro-val, .chart-val, .time, .remain-num, .eaten-num {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 430px;
+      margin: 0 auto;
+      padding: calc(var(--safe-t) + 14px) calc(var(--safe-r) + 16px) calc(var(--safe-b) + 28px) calc(var(--safe-l) + 16px);
+    }
+
+    .toast {
+      position: fixed;
+      top: calc(var(--safe-t) + 10px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-120%);
+      width: min(393px, calc(100vw - 24px));
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 12px 12px 14px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #1C1C22, #141418);
+      border: 1px solid var(--line);
+      box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.28s ease, opacity 0.28s ease;
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .toast-text {
+      flex: 1;
+      min-width: 0;
+      font-size: 14px;
+      line-height: 1.35;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toast-undo {
+      flex: none;
+      border: 0;
+      background: rgba(34,197,94,0.16);
+      color: var(--emerald);
+      font-weight: 700;
+      font-size: 14px;
+      padding: 8px 12px;
+      border-radius: 10px;
+    }
+
+    .top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 28px;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-weight: 760;
+    }
+    .date-line {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .ghost-btn {
+      flex: none;
+      margin-top: 4px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.04);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .seg {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      margin-bottom: 14px;
+      border-radius: 12px;
+      background: #101014;
+      border: 1px solid var(--line);
+    }
+    .seg button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 9px;
+      padding: 9px 8px;
+      font-size: 15px;
+      font-weight: 650;
+    }
+    .seg button.active {
+      background: var(--indigo);
+      color: #fff;
+    }
+
+    .card {
+      background: linear-gradient(180deg, var(--card-b), var(--card-a));
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+
+    .hero-labels {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+    .hero-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .remain-label {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 0;
+    }
+    .remain-num {
+      font-size: 34px;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      font-weight: 760;
+      color: var(--emerald);
+    }
+    .remain-num.near { color: var(--amber); }
+    .remain-num.over { color: var(--red); }
+    .remain-unit {
+      font-size: 15px;
+      font-weight: 650;
+      margin-left: 4px;
+      color: inherit;
+    }
+    .eaten-kicker {
+      font-size: 12px;
+      color: var(--faint);
+      text-align: right;
+    }
+    .eaten-num {
+      font-size: 15px;
+      font-weight: 650;
+      color: var(--text);
+    }
+    .eaten-den { color: var(--muted); font-weight: 550; }
+
+    .bar {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+      overflow: hidden;
+      margin-top: 14px;
+    }
+    .bar > span {
+      display: block;
+      height: 100%;
+      width: 0;
+      border-radius: inherit;
+      background: var(--emerald);
+      transition: width 0.35s ease;
+    }
+    .bar.near > span { background: var(--amber); }
+    .bar.over > span { background: var(--red); }
+
+    .macros { margin-top: 16px; display: grid; gap: 12px; }
+    .macro-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .macro-name { font-size: 14px; color: var(--text); font-weight: 600; }
+    .macro-val { font-size: 13px; color: var(--muted); }
+    .macro-val b { color: var(--text); font-weight: 700; }
+    .macro-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .macro-bar > span {
+      display: block;
+      height: 100%;
+      width: 0;
+      border-radius: inherit;
+      transition: width 0.35s ease;
+    }
+    .m-p > span { background: var(--indigo); }
+    .m-c > span { background: var(--amber); }
+    .m-f > span { background: #818CF8; }
+    .m-fb > span { background: var(--emerald); }
+    .macro-bar.over > span { background: var(--red); }
+
+    .section-title {
+      margin: 18px 2px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--faint);
+    }
+
+    .ai-copy {
+      width: 100%;
+      border: 0;
+      border-radius: 14px;
+      background: var(--emerald);
+      color: #04140A;
+      font-size: 16px;
+      font-weight: 760;
+      padding: 14px 12px;
+    }
+    .ai-hint {
+      margin: 10px 2px 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .sub-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .sub-btn {
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.04);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 6px;
+      font-size: 13px;
+      font-weight: 650;
+      line-height: 1.25;
+    }
+
+    .empty {
+      padding: 8px 2px 4px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+    .empty ol {
+      margin: 8px 0 0;
+      padding: 0 0 0 1.2em;
+    }
+    .empty li { margin: 4px 0; }
+
+    .meal {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px 10px;
+      padding: 12px 0;
+      border-top: 1px solid var(--line);
+    }
+    .meal:first-child { border-top: 0; padding-top: 2px; }
+    .meal-name {
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+    .meal-meta {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .meal-macros {
+      margin-top: 6px;
+      color: #D4D4D8;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .meal-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .meal-kcal {
+      font-size: 16px;
+      font-weight: 740;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .del-btn {
+      border: 0;
+      background: rgba(239,68,68,0.12);
+      color: #FCA5A5;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .chart {
+      position: relative;
+      height: 148px;
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      align-items: end;
+      padding-top: 8px;
+    }
+    .chart-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100%;
+      min-width: 0;
+    }
+    .chart-track {
+      position: relative;
+      width: 100%;
+      height: 108px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .chart-bar {
+      width: 70%;
+      max-width: 22px;
+      min-height: 3px;
+      border-radius: 7px 7px 4px 4px;
+      background: var(--emerald);
+    }
+    .chart-bar.near { background: var(--amber); }
+    .chart-bar.over { background: var(--red); }
+    .chart-bar.zero { background: rgba(255,255,255,0.12); }
+    .chart-target {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 0;
+      border-top: 1px dashed rgba(255,255,255,0.28);
+      pointer-events: none;
+    }
+    .chart-day {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--faint);
+      white-space: nowrap;
+    }
+    .chart-day.today { color: var(--text); font-weight: 700; }
+    .chart-kcal {
+      font-size: 10px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.56);
+      z-index: 30;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .overlay.show { opacity: 1; pointer-events: auto; }
+    .sheet {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      max-height: min(88dvh, 760px);
+      overflow: auto;
+      background: linear-gradient(180deg, #1C1C22, #121216);
+      border-top: 1px solid var(--line);
+      border-radius: 18px 18px 0 0;
+      padding: 10px 16px calc(var(--safe-b) + 18px);
+      transform: translateY(16px);
+      transition: transform 0.22s ease;
+    }
+    .overlay.show .sheet { transform: translateY(0); }
+    .grab {
+      width: 36px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.18);
+      margin: 4px auto 12px;
+    }
+    .sheet h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+    }
+    .sheet h3 {
+      margin: 16px 0 8px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .field {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .field label {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .field input, .field textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: #0E0E12;
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 16px;
+      outline: none;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .sheet-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .btn-cancel, .btn-save {
+      border: 0;
+      border-radius: 12px;
+      padding: 13px 10px;
+      font-size: 16px;
+      font-weight: 720;
+    }
+    .btn-cancel {
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+    }
+    .btn-save {
+      background: var(--emerald);
+      color: #04140A;
+    }
+    .hint-sm {
+      margin: 0 0 8px;
+      color: var(--faint);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <div class="toast-text" id="toastText"></div>
+    <button class="toast-undo" id="toastUndo" type="button" hidden>復原</button>
+  </div>
+
+  <main class="app">
+    <header class="top">
+      <div class="brand">
+        <h1>飲食拍照記帳</h1>
+        <p class="date-line" id="dateLine"></p>
+      </div>
+      <button class="ghost-btn" id="openSettings" type="button">額度設定</button>
+    </header>
+
+    <div class="seg" role="tablist" aria-label="今日模式">
+      <button type="button" id="modeTrain" data-mode="training">訓練日</button>
+      <button type="button" id="modeRest" data-mode="rest">休息日</button>
+    </div>
+
+    <section class="card" aria-label="今日熱量與營養素">
+      <div class="hero-labels">
+        <p class="remain-label" id="remainLabel">今日剩餘</p>
+        <span class="eaten-kicker">已吃 / 目標</span>
+      </div>
+      <div class="hero-row">
+        <div>
+          <span class="remain-num" id="remainNum">0</span><span class="remain-unit" id="remainUnit">kcal</span>
+        </div>
+        <div class="eaten-num"><span id="eatenKcal">0</span><span class="eaten-den"> / <span id="targetKcal">2100</span> kcal</span></div>
+      </div>
+      <div class="bar" id="kcalBar"><span id="kcalBarFill"></span></div>
+
+      <div class="macros">
+        <div>
+          <div class="macro-row">
+            <span class="macro-name">蛋白質</span>
+            <span class="macro-val"><b id="pEaten">0</b> / <span id="pTarget">150</span> g</span>
+          </div>
+          <div class="macro-bar m-p" id="pBar"><span id="pFill"></span></div>
+        </div>
+        <div>
+          <div class="macro-row">
+            <span class="macro-name">碳水</span>
+            <span class="macro-val"><b id="cEaten">0</b> / <span id="cTarget">220</span> g</span>
+          </div>
+          <div class="macro-bar m-c" id="cBar"><span id="cFill"></span></div>
+        </div>
+        <div>
+          <div class="macro-row">
+            <span class="macro-name">脂肪</span>
+            <span class="macro-val"><b id="fEaten">0</b> / <span id="fTarget">65</span> g</span>
+          </div>
+          <div class="macro-bar m-f" id="fBar"><span id="fFill"></span></div>
+        </div>
+        <div>
+          <div class="macro-row">
+            <span class="macro-name">膳食纖維</span>
+            <span class="macro-val"><b id="fbEaten">0</b> / <span id="fbTarget">25</span> g</span>
+          </div>
+          <div class="macro-bar m-fb" id="fbBar"><span id="fbFill"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <p class="section-title">自備 AI 拍照分析</p>
+    <section class="card">
+      <button class="ai-copy" id="copyPrompt" type="button">一鍵複製 AI 拍照提示詞</button>
+      <p class="ai-hint">把提示詞貼到你自己的 Gemini、ChatGPT 或 Claude，再傳食物照片。點 AI 回覆裡的連結，就會自動記到這一頁。</p>
+      <div class="sub-row">
+        <button class="sub-btn" id="tryAuto" type="button">試玩自動記帳</button>
+        <button class="sub-btn" id="openManual" type="button">手動補記</button>
+        <button class="sub-btn" id="copySummary" type="button">複製今日總結</button>
+      </div>
+    </section>
+
+    <p class="section-title">今日餐點</p>
+    <section class="card" id="mealsCard">
+      <div class="empty" id="emptyState">
+        今天還沒有餐點。三步驟就能開始：
+        <ol>
+          <li>複製提示詞</li>
+          <li>貼到 Gemini 或 ChatGPT，並傳送食物照</li>
+          <li>點 AI 給的連結，自動記帳</li>
+        </ol>
+      </div>
+      <div id="mealList"></div>
+    </section>
+
+    <p class="section-title">近 7 日趨勢</p>
+    <section class="card">
+      <div class="chart" id="chart" aria-label="近七日熱量長條圖"></div>
+    </section>
+  </main>
+
+  <div class="overlay" id="settingsOverlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="grab"></div>
+      <h2 id="settingsTitle">額度設定</h2>
+      <p class="hint-sm">可分別設定訓練日與休息日的每日目標。數字會存在這台裝置。</p>
+      <h3>訓練日</h3>
+      <div class="grid-2">
+        <div class="field"><label for="tKcal">熱量 kcal</label><input id="tKcal" inputmode="decimal"></div>
+        <div class="field"><label for="tP">蛋白質 g</label><input id="tP" inputmode="decimal"></div>
+        <div class="field"><label for="tC">碳水 g</label><input id="tC" inputmode="decimal"></div>
+        <div class="field"><label for="tF">脂肪 g</label><input id="tF" inputmode="decimal"></div>
+        <div class="field"><label for="tFb">膳食纖維 g</label><input id="tFb" inputmode="decimal"></div>
+      </div>
+      <h3>休息日</h3>
+      <div class="grid-2">
+        <div class="field"><label for="rKcal">熱量 kcal</label><input id="rKcal" inputmode="decimal"></div>
+        <div class="field"><label for="rP">蛋白質 g</label><input id="rP" inputmode="decimal"></div>
+        <div class="field"><label for="rC">碳水 g</label><input id="rC" inputmode="decimal"></div>
+        <div class="field"><label for="rF">脂肪 g</label><input id="rF" inputmode="decimal"></div>
+        <div class="field"><label for="rFb">膳食纖維 g</label><input id="rFb" inputmode="decimal"></div>
+      </div>
+      <div class="sheet-actions">
+        <button class="btn-cancel" id="closeSettings" type="button">取消</button>
+        <button class="btn-save" id="saveSettings" type="button">儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="manualOverlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="manualTitle">
+      <div class="grab"></div>
+      <h2 id="manualTitle">手動補記</h2>
+      <div class="field"><label for="mName">餐點名稱</label><input id="mName" maxlength="80" placeholder="例如：雞腿便當"></div>
+      <div class="grid-2">
+        <div class="field"><label for="mKcal">熱量 kcal</label><input id="mKcal" inputmode="decimal"></div>
+        <div class="field"><label for="mP">蛋白質 g</label><input id="mP" inputmode="decimal"></div>
+        <div class="field"><label for="mC">碳水 g</label><input id="mC" inputmode="decimal"></div>
+        <div class="field"><label for="mF">脂肪 g</label><input id="mF" inputmode="decimal"></div>
+        <div class="field"><label for="mFb">膳食纖維 g</label><input id="mFb" inputmode="decimal"></div>
+      </div>
+      <div class="field"><label for="mNote">備註（可空白）</label><textarea id="mNote" rows="2" maxlength="200"></textarea></div>
+      <div class="sheet-actions">
+        <button class="btn-cancel" id="closeManual" type="button">取消</button>
+        <button class="btn-save" id="saveManual" type="button">記帳</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var STORE_KEY = "cal-log-v1";
+      var TZ = "Asia/Taipei";
+      var DEDUP_MS = 60000;
+      var DEFAULTS = {
+        training: { kcal: 2100, p: 150, c: 220, f: 65, fb: 25 },
+        rest: { kcal: 1800, p: 150, c: 160, f: 60, fb: 25 }
+      };
+
+      var toastTimer = 0;
+      var undoHandler = null;
+
+      function $(id) { return document.getElementById(id); }
+
+      function taipeiParts(date) {
+        var fmt = new Intl.DateTimeFormat("en-CA", {
+          timeZone: TZ,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+          weekday: "short"
+        });
+        var map = {};
+        fmt.formatToParts(date || new Date()).forEach(function (p) {
+          map[p.type] = p.value;
+        });
+        return map;
+      }
+
+      function taipeiDate(date) {
+        var p = taipeiParts(date);
+        return p.year + "-" + p.month + "-" + p.day;
+      }
+
+      function taipeiTime(date) {
+        var p = taipeiParts(date);
+        var hour = p.hour === "24" ? "00" : p.hour;
+        return hour + ":" + p.minute;
+      }
+
+      function taipeiDateLabel(date) {
+        return new Intl.DateTimeFormat("zh-TW", {
+          timeZone: TZ,
+          month: "long",
+          day: "numeric",
+          weekday: "long"
+        }).format(date || new Date());
+      }
+
+      function shiftTaipeiDate(ymd, delta) {
+        var bits = ymd.split("-").map(Number);
+        var utc = new Date(Date.UTC(bits[0], bits[1] - 1, bits[2] + delta, 12, 0, 0));
+        return taipeiDate(utc);
+      }
+
+      function weekdayNarrow(ymd) {
+        var bits = ymd.split("-").map(Number);
+        var utc = new Date(Date.UTC(bits[0], bits[1] - 1, bits[2], 12, 0, 0));
+        return new Intl.DateTimeFormat("zh-TW", {
+          timeZone: TZ,
+          weekday: "narrow"
+        }).format(utc);
+      }
+
+      function clampNonNeg(n) {
+        var x = Number(n);
+        if (!isFinite(x) || x < 0) return 0;
+        return x;
+      }
+
+      function roundKcal(n) { return Math.round(clampNonNeg(n)); }
+      function roundMacro(n) { return Math.round(clampNonNeg(n) * 10) / 10; }
+
+      function fmtMacro(n) {
+        var x = roundMacro(n);
+        return Math.abs(x - Math.round(x)) < 1e-9 ? String(Math.round(x)) : x.toFixed(1);
+      }
+
+      function uid() {
+        return "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      }
+
+      function cloneTargets(src) {
+        return {
+          kcal: roundKcal(src.kcal),
+          p: roundMacro(src.p),
+          c: roundMacro(src.c),
+          f: roundMacro(src.f),
+          fb: roundMacro(src.fb)
+        };
+      }
+
+      function emptyState() {
+        return {
+          targets: {
+            training: cloneTargets(DEFAULTS.training),
+            rest: cloneTargets(DEFAULTS.rest)
+          },
+          days: {}
+        };
+      }
+
+      function loadState() {
+        try {
+          var raw = localStorage.getItem(STORE_KEY);
+          if (!raw) return emptyState();
+          var parsed = JSON.parse(raw);
+          var state = emptyState();
+          if (parsed && parsed.targets) {
+            if (parsed.targets.training) state.targets.training = cloneTargets(Object.assign({}, DEFAULTS.training, parsed.targets.training));
+            if (parsed.targets.rest) state.targets.rest = cloneTargets(Object.assign({}, DEFAULTS.rest, parsed.targets.rest));
+          }
+          if (parsed && parsed.days && typeof parsed.days === "object") state.days = parsed.days;
+          return state;
+        } catch (err) {
+          return emptyState();
+        }
+      }
+
+      function saveState(state) {
+        localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      }
+
+      function ensureDay(state, ymd) {
+        if (!state.days[ymd] || typeof state.days[ymd] !== "object") {
+          state.days[ymd] = { mode: "training", meals: [] };
+        }
+        if (state.days[ymd].mode !== "rest") state.days[ymd].mode = "training";
+        if (!Array.isArray(state.days[ymd].meals)) state.days[ymd].meals = [];
+        return state.days[ymd];
+      }
+
+      function todayKey() { return taipeiDate(new Date()); }
+
+      function currentTargets(state, ymd) {
+        var day = ensureDay(state, ymd);
+        return state.targets[day.mode] || state.targets.training;
+      }
+
+      function sumMeals(meals) {
+        var tot = { kcal: 0, p: 0, c: 0, f: 0, fb: 0 };
+        (meals || []).forEach(function (m) {
+          tot.kcal += roundKcal(m.kcal);
+          tot.p += roundMacro(m.p);
+          tot.c += roundMacro(m.c);
+          tot.f += roundMacro(m.f);
+          tot.fb += roundMacro(m.fb);
+        });
+        tot.p = roundMacro(tot.p);
+        tot.c = roundMacro(tot.c);
+        tot.f = roundMacro(tot.f);
+        tot.fb = roundMacro(tot.fb);
+        return tot;
+      }
+
+      function ratio(eaten, target) {
+        if (!target || target <= 0) return eaten > 0 ? 1.01 : 0;
+        return eaten / target;
+      }
+
+      function tone(eaten, target) {
+        var r = ratio(eaten, target);
+        if (r > 1) return "over";
+        if (r >= 0.85) return "near";
+        return "ok";
+      }
+
+      function pct(eaten, target) {
+        var r = ratio(eaten, target);
+        if (r < 0) r = 0;
+        if (r > 1) r = 1;
+        return Math.round(r * 1000) / 10;
+      }
+
+      function clearNode(node) {
+        while (node.firstChild) node.removeChild(node.firstChild);
+      }
+
+      function showToast(message, onUndo) {
+        var toast = $("toast");
+        var undoBtn = $("toastUndo");
+        $("toastText").textContent = message;
+        undoHandler = typeof onUndo === "function" ? onUndo : null;
+        undoBtn.hidden = !undoHandler;
+        toast.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toast.classList.remove("show");
+          undoHandler = null;
+        }, 5200);
+      }
+
+      function hideToast() {
+        $("toast").classList.remove("show");
+        undoHandler = null;
+        if (toastTimer) clearTimeout(toastTimer);
+      }
+
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(text).then(function () { return true; }).catch(function () {
+            return fallbackCopy(text);
+          });
+        }
+        return Promise.resolve(fallbackCopy(text));
+      }
+
+      function fallbackCopy(text) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+        document.body.removeChild(ta);
+        return ok;
+      }
+
+      function buildPrompt() {
+        return [
+          "請分析這張餐點照片，並全程使用繁體中文回覆。",
+          "",
+          "請完成以下事項：",
+          "1. 列出照片中可辨識的每一項食物，以及大約份量。",
+          "2. 估算整餐營養素：kcal（熱量）、p（蛋白質，公克）、c（碳水，公克）、f（脂肪，公克）、fb（膳食纖維，公克）。",
+          "3. 在回覆最後輸出一個可點擊的 Markdown 連結，格式必須完全如下：",
+          "",
+          "[點此一鍵記帳 →](https://gu8300.github.io/cal-log/?add=1&name=<URL編碼餐點名稱>&kcal=<熱量>&p=<蛋白質>&c=<碳水>&f=<脂肪>&fb=<纖維>)",
+          "",
+          "規則：",
+          "- name 必須先做 URL 編碼（encodeURIComponent），編碼後不可含空白。例如「雞腿便當」應寫成 %E9%9B%9E%E8%85%BF%E4%BE%BF%E7%95%B6。",
+          "- kcal、p、c、f、fb 只填數字，不要加單位。",
+          "- 熱量請四捨五入為整數；蛋白質、碳水、脂肪、膳食纖維可保留到小數一位。",
+          "- 若某項無法判斷，請給合理估計，不要省略任何參數。",
+          "- 連結必須是完整可點擊的 Markdown，讓我點一下就能自動記帳。",
+          "- 不要輸出簡體中文。"
+        ].join("\n");
+      }
+
+      function buildSummary(state) {
+        var ymd = todayKey();
+        var day = ensureDay(state, ymd);
+        var t = currentTargets(state, ymd);
+        var tot = sumMeals(day.meals);
+        var remain = t.kcal - tot.kcal;
+        var modeLabel = day.mode === "rest" ? "休息日" : "訓練日";
+        var lines = [
+          "飲食記帳｜" + ymd + "（" + modeLabel + "）",
+          "目標：" + t.kcal + " kcal｜蛋白質 " + fmtMacro(t.p) + "g｜碳水 " + fmtMacro(t.c) + "g｜脂肪 " + fmtMacro(t.f) + "g｜纖維 " + fmtMacro(t.fb) + "g",
+          "已吃：" + tot.kcal + " kcal｜蛋白質 " + fmtMacro(tot.p) + "g｜碳水 " + fmtMacro(tot.c) + "g｜脂肪 " + fmtMacro(tot.f) + "g｜纖維 " + fmtMacro(tot.fb) + "g",
+          remain >= 0 ? ("剩餘：" + remain + " kcal") : ("超出：" + Math.abs(remain) + " kcal"),
+          "",
+          "餐點："
+        ];
+        if (!day.meals.length) {
+          lines.push("（尚無餐點）");
+        } else {
+          day.meals.slice().reverse().forEach(function (m, i) {
+            var line = (i + 1) + ". " + m.time + " " + m.name + "｜" + roundKcal(m.kcal) + " kcal｜蛋 " + fmtMacro(m.p) + "g・碳 " + fmtMacro(m.c) + "g・脂 " + fmtMacro(m.f) + "g・纖 " + fmtMacro(m.fb) + "g";
+            if (m.note) line += "｜" + m.note;
+            lines.push(line);
+          });
+        }
+        return lines.join("\n");
+      }
+
+      function sameMeal(a, b) {
+        return a.name === b.name &&
+          roundKcal(a.kcal) === roundKcal(b.kcal) &&
+          roundMacro(a.p) === roundMacro(b.p) &&
+          roundMacro(a.c) === roundMacro(b.c) &&
+          roundMacro(a.f) === roundMacro(b.f) &&
+          roundMacro(a.fb) === roundMacro(b.fb);
+      }
+
+      function addMeal(state, meal, ymd) {
+        var day = ensureDay(state, ymd || todayKey());
+        day.meals.push(meal);
+        saveState(state);
+        return meal;
+      }
+
+      function findRecentDuplicate(state, meal) {
+        var day = ensureDay(state, todayKey());
+        var now = Date.now();
+        for (var i = day.meals.length - 1; i >= 0; i--) {
+          var prev = day.meals[i];
+          if (now - Number(prev.ts || 0) > DEDUP_MS) break;
+          if (sameMeal(prev, meal)) return prev;
+        }
+        return null;
+      }
+
+      function removeMealById(state, id) {
+        var ymd = todayKey();
+        var day = ensureDay(state, ymd);
+        var idx = -1;
+        var removed = null;
+        for (var i = 0; i < day.meals.length; i++) {
+          if (day.meals[i].id === id) {
+            idx = i;
+            removed = day.meals[i];
+            break;
+          }
+        }
+        if (idx >= 0) {
+          day.meals.splice(idx, 1);
+          saveState(state);
+        }
+        return { meal: removed, index: idx };
+      }
+
+      function restoreMeal(state, meal, index) {
+        if (!meal) return;
+        var day = ensureDay(state, todayKey());
+        var at = index;
+        if (at < 0 || at > day.meals.length) at = day.meals.length;
+        day.meals.splice(at, 0, meal);
+        saveState(state);
+      }
+
+      function parseAutoLog() {
+        var params = new URLSearchParams(location.search);
+        if (params.get("add") !== "1") return null;
+        var name = (params.get("name") || "").trim();
+        if (!name) name = "未命名餐點";
+        if (name.length > 80) name = name.slice(0, 80);
+        var note = (params.get("note") || "").trim();
+        if (note.length > 200) note = note.slice(0, 200);
+        return {
+          id: uid(),
+          name: name,
+          kcal: roundKcal(params.get("kcal")),
+          p: roundMacro(params.get("p")),
+          c: roundMacro(params.get("c")),
+          f: roundMacro(params.get("f")),
+          fb: roundMacro(params.get("fb")),
+          note: note,
+          ts: Date.now(),
+          time: taipeiTime(new Date())
+        };
+      }
+
+      function setBar(fillId, barId, eaten, target, isMacro) {
+        var fill = $(fillId);
+        var bar = $(barId);
+        fill.style.width = pct(eaten, target) + "%";
+        var t = tone(eaten, target);
+        bar.classList.toggle("near", t === "near" && !isMacro);
+        bar.classList.toggle("over", t === "over");
+      }
+
+      function renderChart(state) {
+        var chart = $("chart");
+        clearNode(chart);
+        var today = todayKey();
+        var days = [];
+        for (var i = 6; i >= 0; i--) days.push(shiftTaipeiDate(today, -i));
+
+        var target = currentTargets(state, today).kcal;
+        var maxVal = target;
+        var totals = days.map(function (ymd) {
+          var day = state.days[ymd];
+          var kcal = day && Array.isArray(day.meals) ? sumMeals(day.meals).kcal : 0;
+          if (kcal > maxVal) maxVal = kcal;
+          return kcal;
+        });
+        if (maxVal <= 0) maxVal = 1;
+        var scaleMax = Math.ceil(maxVal * 1.08);
+
+        days.forEach(function (ymd, idx) {
+          var kcal = totals[idx];
+          var col = document.createElement("div");
+          col.className = "chart-col";
+
+          var kcalEl = document.createElement("div");
+          kcalEl.className = "chart-kcal num";
+          kcalEl.textContent = kcal ? String(kcal) : "0";
+
+          var track = document.createElement("div");
+          track.className = "chart-track";
+
+          var line = document.createElement("div");
+          line.className = "chart-target";
+          var lineBottom = Math.max(0, Math.min(100, (target / scaleMax) * 100));
+          line.style.bottom = lineBottom + "%";
+
+          var bar = document.createElement("div");
+          bar.className = "chart-bar";
+          var h = Math.max(kcal ? 6 : 3, Math.round((kcal / scaleMax) * 108));
+          bar.style.height = h + "px";
+          var dayTarget = currentTargets(state, ymd).kcal;
+          var t = tone(kcal, dayTarget);
+          if (!kcal) bar.classList.add("zero");
+          else if (t === "over") bar.classList.add("over");
+          else if (t === "near") bar.classList.add("near");
+
+          track.appendChild(line);
+          track.appendChild(bar);
+
+          var dayEl = document.createElement("div");
+          dayEl.className = "chart-day" + (ymd === today ? " today" : "");
+          dayEl.textContent = weekdayNarrow(ymd);
+
+          col.appendChild(kcalEl);
+          col.appendChild(track);
+          col.appendChild(dayEl);
+          chart.appendChild(col);
+        });
+      }
+
+      function renderMeals(state) {
+        var list = $("mealList");
+        var empty = $("emptyState");
+        clearNode(list);
+        var meals = ensureDay(state, todayKey()).meals;
+        empty.hidden = meals.length > 0;
+        meals.slice().reverse().forEach(function (meal) {
+          var row = document.createElement("article");
+          row.className = "meal";
+
+          var left = document.createElement("div");
+          var name = document.createElement("div");
+          name.className = "meal-name";
+          name.textContent = meal.name;
+
+          var meta = document.createElement("div");
+          meta.className = "meal-meta time";
+          meta.textContent = meal.time || "";
+
+          var macros = document.createElement("div");
+          macros.className = "meal-macros";
+          macros.textContent = "蛋 " + fmtMacro(meal.p) + "g・碳 " + fmtMacro(meal.c) + "g・脂 " + fmtMacro(meal.f) + "g・纖 " + fmtMacro(meal.fb) + "g";
+
+          left.appendChild(name);
+          left.appendChild(meta);
+          left.appendChild(macros);
+          if (meal.note) {
+            var note = document.createElement("div");
+            note.className = "meal-meta";
+            note.textContent = meal.note;
+            left.appendChild(note);
+          }
+
+          var right = document.createElement("div");
+          right.className = "meal-right";
+          var kcal = document.createElement("div");
+          kcal.className = "meal-kcal";
+          kcal.textContent = roundKcal(meal.kcal) + " kcal";
+          var del = document.createElement("button");
+          del.className = "del-btn";
+          del.type = "button";
+          del.textContent = "刪除";
+          del.addEventListener("click", function () {
+            var removed = removeMealById(state, meal.id);
+            render(state);
+            showToast("已刪除：" + meal.name, function () {
+              restoreMeal(state, removed.meal, removed.index);
+              render(state);
+              hideToast();
+            });
+          });
+          right.appendChild(kcal);
+          right.appendChild(del);
+
+          row.appendChild(left);
+          row.appendChild(right);
+          list.appendChild(row);
+        });
+      }
+
+      function render(state) {
+        var ymd = todayKey();
+        var day = ensureDay(state, ymd);
+        var t = currentTargets(state, ymd);
+        var tot = sumMeals(day.meals);
+        var remain = t.kcal - tot.kcal;
+        var kTone = tone(tot.kcal, t.kcal);
+
+        $("dateLine").textContent = taipeiDateLabel(new Date()) + " · 台北時間";
+        $("modeTrain").classList.toggle("active", day.mode === "training");
+        $("modeRest").classList.toggle("active", day.mode === "rest");
+
+        $("remainLabel").textContent = remain >= 0 ? "今日剩餘" : "已超出";
+        $("remainNum").textContent = String(Math.abs(remain));
+        $("remainNum").className = "remain-num" + (remain < 0 ? " over" : (kTone === "near" ? " near" : ""));
+        $("remainUnit").style.color = remain < 0 ? "#EF4444" : (kTone === "near" ? "#F59E0B" : "#22C55E");
+        $("eatenKcal").textContent = String(tot.kcal);
+        $("targetKcal").textContent = String(t.kcal);
+        setBar("kcalBarFill", "kcalBar", tot.kcal, t.kcal, false);
+
+        $("pEaten").textContent = fmtMacro(tot.p);
+        $("cEaten").textContent = fmtMacro(tot.c);
+        $("fEaten").textContent = fmtMacro(tot.f);
+        $("fbEaten").textContent = fmtMacro(tot.fb);
+        $("pTarget").textContent = fmtMacro(t.p);
+        $("cTarget").textContent = fmtMacro(t.c);
+        $("fTarget").textContent = fmtMacro(t.f);
+        $("fbTarget").textContent = fmtMacro(t.fb);
+        setBar("pFill", "pBar", tot.p, t.p, true);
+        setBar("cFill", "cBar", tot.c, t.c, true);
+        setBar("fFill", "fBar", tot.f, t.f, true);
+        setBar("fbFill", "fbBar", tot.fb, t.fb, true);
+
+        renderMeals(state);
+        renderChart(state);
+      }
+
+      function openOverlay(id) {
+        var el = $(id);
+        el.hidden = false;
+        requestAnimationFrame(function () { el.classList.add("show"); });
+      }
+
+      function closeOverlay(id) {
+        var el = $(id);
+        el.classList.remove("show");
+        setTimeout(function () { el.hidden = true; }, 180);
+      }
+
+      function fillSettings(state) {
+        var tr = state.targets.training;
+        var rs = state.targets.rest;
+        $("tKcal").value = tr.kcal;
+        $("tP").value = tr.p;
+        $("tC").value = tr.c;
+        $("tF").value = tr.f;
+        $("tFb").value = tr.fb;
+        $("rKcal").value = rs.kcal;
+        $("rP").value = rs.p;
+        $("rC").value = rs.c;
+        $("rF").value = rs.f;
+        $("rFb").value = rs.fb;
+      }
+
+      function readTargetGroup(prefix, fallback) {
+        return cloneTargets({
+          kcal: $(prefix + "Kcal").value === "" ? fallback.kcal : $(prefix + "Kcal").value,
+          p: $(prefix + "P").value === "" ? fallback.p : $(prefix + "P").value,
+          c: $(prefix + "C").value === "" ? fallback.c : $(prefix + "C").value,
+          f: $(prefix + "F").value === "" ? fallback.f : $(prefix + "F").value,
+          fb: $(prefix + "Fb").value === "" ? fallback.fb : $(prefix + "Fb").value
+        });
+      }
+
+      function bind(state) {
+        $("toastUndo").addEventListener("click", function () {
+          if (undoHandler) undoHandler();
+        });
+
+        $("modeTrain").addEventListener("click", function () {
+          ensureDay(state, todayKey()).mode = "training";
+          saveState(state);
+          render(state);
+        });
+        $("modeRest").addEventListener("click", function () {
+          ensureDay(state, todayKey()).mode = "rest";
+          saveState(state);
+          render(state);
+        });
+
+        $("openSettings").addEventListener("click", function () {
+          fillSettings(state);
+          openOverlay("settingsOverlay");
+        });
+        $("closeSettings").addEventListener("click", function () { closeOverlay("settingsOverlay"); });
+        $("settingsOverlay").addEventListener("click", function (ev) {
+          if (ev.target === $("settingsOverlay")) closeOverlay("settingsOverlay");
+        });
+        $("saveSettings").addEventListener("click", function () {
+          state.targets.training = readTargetGroup("t", DEFAULTS.training);
+          state.targets.rest = readTargetGroup("r", DEFAULTS.rest);
+          saveState(state);
+          closeOverlay("settingsOverlay");
+          render(state);
+          showToast("已儲存額度設定");
+        });
+
+        $("copyPrompt").addEventListener("click", function () {
+          copyText(buildPrompt()).then(function (ok) {
+            showToast(ok ? "已複製 AI 拍照提示詞" : "複製失敗，請再試一次");
+          });
+        });
+
+        $("tryAuto").addEventListener("click", function () {
+          var q = new URLSearchParams();
+          q.set("add", "1");
+          q.set("name", "舒肥雞胸便當");
+          q.set("kcal", "620");
+          q.set("p", "48");
+          q.set("c", "55");
+          q.set("f", "16");
+          q.set("fb", "4");
+          location.search = q.toString();
+        });
+
+        $("openManual").addEventListener("click", function () {
+          $("mName").value = "";
+          $("mKcal").value = "";
+          $("mP").value = "";
+          $("mC").value = "";
+          $("mF").value = "";
+          $("mFb").value = "";
+          $("mNote").value = "";
+          openOverlay("manualOverlay");
+        });
+        $("closeManual").addEventListener("click", function () { closeOverlay("manualOverlay"); });
+        $("manualOverlay").addEventListener("click", function (ev) {
+          if (ev.target === $("manualOverlay")) closeOverlay("manualOverlay");
+        });
+        $("saveManual").addEventListener("click", function () {
+          var name = ($("mName").value || "").trim() || "未命名餐點";
+          var meal = {
+            id: uid(),
+            name: name.slice(0, 80),
+            kcal: roundKcal($("mKcal").value),
+            p: roundMacro($("mP").value),
+            c: roundMacro($("mC").value),
+            f: roundMacro($("mF").value),
+            fb: roundMacro($("mFb").value),
+            note: ($("mNote").value || "").trim().slice(0, 200),
+            ts: Date.now(),
+            time: taipeiTime(new Date())
+          };
+          addMeal(state, meal);
+          closeOverlay("manualOverlay");
+          render(state);
+          showToast("已記帳：" + meal.name + "（" + meal.kcal + " kcal）", function () {
+            removeMealById(state, meal.id);
+            render(state);
+            hideToast();
+          });
+        });
+
+        $("copySummary").addEventListener("click", function () {
+          copyText(buildSummary(state)).then(function (ok) {
+            showToast(ok ? "已複製今日總結" : "複製失敗，請再試一次");
+          });
+        });
+      }
+
+      function boot() {
+        var incoming = parseAutoLog();
+        if (incoming) {
+          history.replaceState({}, "", location.pathname);
+        }
+
+        var state = loadState();
+        ensureDay(state, todayKey());
+        saveState(state);
+        bind(state);
+
+        if (incoming) {
+          var dup = findRecentDuplicate(state, incoming);
+          if (!dup) {
+            addMeal(state, incoming);
+            render(state);
+            showToast("已自動記帳：" + incoming.name + "（" + incoming.kcal + " kcal）", function () {
+              removeMealById(state, incoming.id);
+              render(state);
+              hideToast();
+            });
+          } else {
+            render(state);
+          }
+        } else {
+          render(state);
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>
