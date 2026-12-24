@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T15:00:00+08:00",
+  "updatedAt": "2026-12-23T16:14:40+08:00",
   "watchShortcutName": "開始肌力訓練",
   "sessions": {
     "A": {
@@ -28,8 +28,32 @@
           "restSec": 90,
           "lastSession": {
             "date": "12/21",
-            "text": "51.6 kg × 5/8/8/8"
-          }
+            "text": "51.6 × 5/8/8/8"
+          },
+          "todayTip": "51.6 公斤，4 組都做到 8–10 下再加重",
+          "alternatives": [
+            "啞鈴臥推",
+            "機械胸推",
+            "史密斯臥推"
+          ],
+          "plateLoading": {
+            "barKg": 20,
+            "plates": [
+              {
+                "kg": 11.3,
+                "maxPerSide": 6
+              },
+              {
+                "kg": 4.5,
+                "maxPerSide": 2
+              },
+              {
+                "kg": 2.5,
+                "maxPerSide": 1
+              }
+            ]
+          },
+          "warmupWeightKg": 20
         },
         {
           "sub": null,
@@ -42,13 +66,33 @@
           "name": "45度腿推",
           "sets": 4,
           "reps": "10-12",
-          "defaultReps": 12,
-          "defaultWeightKg": 67.8,
+          "defaultReps": 10,
+          "defaultWeightKg": 90.4,
           "restSec": 90,
           "lastSession": {
             "date": "12/21",
-            "text": "67.8 kg × 12/12/12/12"
-          }
+            "text": "67.8 × 12/12/12/12"
+          },
+          "todayTip": "加到 90.4 公斤（每邊 4 片 11.3）；做不到 10 下就退回 67.8",
+          "alternatives": [
+            "哈克深蹲",
+            "坐姿腿推機",
+            "高腳杯深蹲"
+          ],
+          "plateLoading": {
+            "barKg": 0,
+            "plates": [
+              {
+                "kg": 11.3,
+                "maxPerSide": 10
+              },
+              {
+                "kg": 4.5,
+                "maxPerSide": 1
+              }
+            ]
+          },
+          "warmupWeightKg": 0
         },
         {
           "sub": "Gymleco 336 Front Press",
@@ -67,12 +111,19 @@
           "lastSession": {
             "date": "12/21",
             "text": "最上片 × 10/10/10"
-          }
+          },
+          "todayTip": "可試往下一片（標 10）；肩膀卡就留在最上片",
+          "alternatives": [
+            "啞鈴肩推",
+            "啞鈴側平舉",
+            "史密斯肩推"
+          ],
+          "warmupReps": 10
         },
         {
           "sub": "上次用 Matrix L8",
           "weightLabel": null,
-          "weightStepKg": 2.5,
+          "weightStepKg": 4.5,
           "dropSetLast": true,
           "homeOptional": false,
           "supersetPair": null,
@@ -81,15 +132,23 @@
           "sets": 3,
           "reps": "12",
           "defaultReps": 12,
-          "defaultWeightKg": 35,
+          "defaultWeightKg": 36,
           "restSec": 60,
           "lastSession": {
-            "date": "12/14",
-            "text": "32.5×15・35×12・35×20"
-          }
+            "date": "12/21",
+            "text": "32×12・32×12・32→27→23×16+10+10"
+          },
+          "dropStepKg": 4.5,
+          "todayTip": "Matrix L8 試 36 公斤左右，每組 12 下",
+          "alternatives": [
+            "單腿腿伸展",
+            "保加利亞分腿蹲",
+            "啞鈴弓步蹲"
+          ],
+          "warmupWeightKg": 14
         },
         {
-          "sub": "上次用 Matrix A5",
+          "sub": "上次用 Life Fitness A6",
           "weightLabel": null,
           "weightStepKg": 2.5,
           "dropSetLast": true,
@@ -100,12 +159,20 @@
           "sets": 3,
           "reps": "12",
           "defaultReps": 12,
-          "defaultWeightKg": 22.7,
+          "defaultWeightKg": 22.5,
           "restSec": 60,
           "lastSession": {
-            "date": "12/14",
-            "text": "18.1×12・22.7×10・22.7×10"
-          }
+            "date": "12/21",
+            "text": "20×12・20×15・20→17.5→15×20+15+15"
+          },
+          "dropStepKg": 2.5,
+          "todayTip": "Life Fitness A6 試 22.5 公斤，每組 12 下",
+          "alternatives": [
+            "滑輪三頭下壓",
+            "啞鈴頸後伸展",
+            "輔助雙槓撐體"
+          ],
+          "warmupWeightKg": 10
         },
         {
           "sub": null,
@@ -124,7 +191,12 @@
           "lastSession": {
             "date": "12/14",
             "text": "徒手 × 10/10/10・在家做"
-          }
+          },
+          "todayTip": "可回家做，做完記得回報",
+          "alternatives": [
+            "棒式",
+            "反向捲腹"
+          ]
         },
         {
           "sub": "啞鈴",
@@ -138,12 +210,17 @@
           "sets": 3,
           "reps": "15",
           "defaultReps": 15,
-          "defaultWeightKg": 2,
+          "defaultWeightKg": 3,
           "restSec": 45,
           "lastSession": {
-            "date": "12/16",
-            "text": "2 kg × 15・共 3 組"
-          }
+            "date": "12/21",
+            "text": "2 × 25/20/20"
+          },
+          "todayTip": "試 3 公斤，每組 15 下",
+          "alternatives": [
+            "滑輪反向手腕彎舉",
+            "反握彎舉"
+          ]
         }
       ]
     },
@@ -159,7 +236,7 @@
         {
           "sub": "上次用 Panatta Lat Pulldown",
           "weightLabel": null,
-          "weightStepKg": 2.5,
+          "weightStepKg": 5,
           "dropSetLast": false,
           "homeOptional": false,
           "supersetPair": null,
@@ -173,7 +250,14 @@
           "lastSession": {
             "date": "12/16",
             "text": "15×20・20×20・25×12・25×12"
-          }
+          },
+          "todayTip": "25 公斤開始，穩了再試 30；肩膀卡就維持",
+          "alternatives": [
+            "滑輪下拉",
+            "輔助引體向上",
+            "滑輪直臂下壓"
+          ],
+          "warmupWeightKg": 10
         },
         {
           "sub": "上次用 Panatta Rowing B3",
@@ -187,17 +271,24 @@
           "sets": 3,
           "reps": "10-12",
           "defaultReps": 12,
-          "defaultWeightKg": 15,
+          "defaultWeightKg": 17.5,
           "restSec": 90,
           "lastSession": {
             "date": "12/16",
             "text": "20×9.5・15×12・15×12"
-          }
+          },
+          "todayTip": "試 17.5 公斤，目標每組 12 下",
+          "alternatives": [
+            "滑輪坐姿划船",
+            "單臂啞鈴划船",
+            "胸靠划船機"
+          ],
+          "warmupWeightKg": 10
         },
         {
           "sub": "上次用 Matrix 後三角訓練機",
           "weightLabel": null,
-          "weightStepKg": 2.5,
+          "weightStepKg": 4.5,
           "dropSetLast": true,
           "homeOptional": false,
           "supersetPair": null,
@@ -205,13 +296,20 @@
           "name": "反向飛鳥",
           "sets": 3,
           "reps": "12-15",
-          "defaultReps": 12,
-          "defaultWeightKg": 23,
+          "defaultReps": 15,
+          "defaultWeightKg": 18,
           "restSec": 60,
           "lastSession": {
             "date": "12/16",
             "text": "18×12・23×10・23×5"
-          }
+          },
+          "dropStepKg": 4.5,
+          "todayTip": "18 公斤做到每組 15 下；或 23 公斤 3 組都 10 下",
+          "alternatives": [
+            "滑輪臉拉",
+            "啞鈴俯身飛鳥"
+          ],
+          "warmupWeightKg": 9
         },
         {
           "sub": "Life Fitness L9",
@@ -225,23 +323,30 @@
           "sets": 3,
           "reps": "12",
           "defaultReps": 12,
-          "defaultWeightKg": 30,
+          "defaultWeightKg": 35,
           "restSec": 60,
           "lastSession": {
             "date": "12/16",
-            "text": "30×12・30×20・35×15"
-          }
+            "text": "30×12・30×20・35→27.5→20×15+15+20"
+          },
+          "dropStepKg": 7.5,
+          "todayTip": "直接 35 公斤，每組 12 下；做到 15 下再加",
+          "alternatives": [
+            "俯臥腿彎舉",
+            "啞鈴羅馬尼亞硬舉"
+          ],
+          "warmupWeightKg": 12.5
         },
         {
           "sub": null,
           "weightLabel": null,
-          "weightStepKg": 2.5,
+          "weightStepKg": 7,
           "dropSetLast": true,
           "homeOptional": false,
           "supersetPair": {
             "first": "外展機",
             "second": "內收機",
-            "secondDefaultWeightKg": 36
+            "secondDefaultWeightKg": 43
           },
           "id": "abd",
           "name": "外展機＋內收機",
@@ -253,12 +358,19 @@
           "lastSession": {
             "date": "12/16",
             "text": "外展 50×12/12/14・內收 36×12/12/20"
-          }
+          },
+          "dropStepKg": 7,
+          "todayTip": "外展維持 50 公斤做到 15 下；內收試 43 公斤",
+          "alternatives": [
+            "滑輪外展＋內收",
+            "彈力帶側走"
+          ],
+          "warmupWeightKg": 36
         },
         {
           "sub": null,
           "weightLabel": null,
-          "weightStepKg": 2.5,
+          "weightStepKg": 10,
           "dropSetLast": true,
           "homeOptional": false,
           "supersetPair": null,
@@ -271,8 +383,16 @@
           "restSec": 60,
           "lastSession": {
             "date": "12/16",
-            "text": "20×15・30×12・30×12"
-          }
+            "text": "20×15・30×12・30→20→10×12+10+10"
+          },
+          "dropStepKg": 10,
+          "todayTip": "30 公斤每組 12 下，穩了再加一格；手肘痛改錘式",
+          "alternatives": [
+            "啞鈴錘式彎舉",
+            "滑輪彎舉",
+            "啞鈴彎舉"
+          ],
+          "warmupWeightKg": 20
         },
         {
           "sub": null,
@@ -291,7 +411,12 @@
           "lastSession": {
             "date": "12/14",
             "text": "徒手 × 10/10/10・在家做"
-          }
+          },
+          "todayTip": "可回家做，做完記得回報",
+          "alternatives": [
+            "棒式",
+            "側棒式"
+          ]
         },
         {
           "sub": "啞鈴",
@@ -305,12 +430,17 @@
           "sets": 3,
           "reps": "15",
           "defaultReps": 15,
-          "defaultWeightKg": 2,
+          "defaultWeightKg": 3,
           "restSec": 45,
           "lastSession": {
-            "date": "12/16",
-            "text": "2 kg × 15・共 3 組"
-          }
+            "date": "12/21",
+            "text": "2 × 25/20/20"
+          },
+          "todayTip": "試 3 公斤，每組 15 下",
+          "alternatives": [
+            "滑輪反向手腕彎舉",
+            "反握彎舉"
+          ]
         }
       ]
     }
