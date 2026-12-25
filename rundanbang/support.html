@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#050507">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="description" content="跑單幫：外送自動記帳的常見問題與客服支援。">
+  <title>跑單幫：外送自動記帳｜常見問題與客服支援</title>
+  <link rel="icon" href="./pao-glyph.png">
+  <link rel="apple-touch-icon" href="./pao-glyph.png">
+  <style>
+    :root {
+      --bg: #050507;
+      --card: #101014;
+      --card-2: #16161c;
+      --line: rgba(255, 255, 255, 0.16);
+      --line-strong: rgba(255, 255, 255, 0.28);
+      --text: #f5f5f7;
+      --muted: #c7c7d1;
+      --faint: #9a9aa6;
+      --accent: #f4f4f5;
+      --link: #9ecbff;
+      --radius: 16px;
+      --safe-t: env(safe-area-inset-top, 0px);
+      --safe-r: env(safe-area-inset-right, 0px);
+      --safe-b: env(safe-area-inset-bottom, 0px);
+      --safe-l: env(safe-area-inset-left, 0px);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", "Helvetica Neue", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      min-height: 100dvh;
+      line-height: 1.65;
+    }
+
+    a {
+      color: var(--link);
+      text-underline-offset: 0.18em;
+    }
+
+    a:hover, a:focus-visible {
+      color: #d6e9ff;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 42rem;
+      margin: 0 auto;
+      padding: calc(var(--safe-t) + 20px) calc(var(--safe-r) + 16px) calc(var(--safe-b) + 36px) calc(var(--safe-l) + 16px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 8px;
+    }
+
+    .glyph {
+      display: block;
+      width: 52px;
+      height: auto;
+      flex: none;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.85rem;
+      line-height: 1.15;
+      letter-spacing: 0.04em;
+      font-weight: 760;
+    }
+
+    .subtitle {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+
+    h2 {
+      margin: 28px 0 12px;
+      font-size: 1.05rem;
+      letter-spacing: 0.04em;
+      font-weight: 720;
+    }
+
+    .faq {
+      display: grid;
+      gap: 10px;
+    }
+
+    details {
+      background: linear-gradient(180deg, var(--card-2), var(--card));
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    details[open] {
+      border-color: var(--line-strong);
+    }
+
+    summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 15px 44px 15px 16px;
+      font-size: 1.02rem;
+      font-weight: 680;
+      line-height: 1.45;
+      position: relative;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    summary::-webkit-details-marker { display: none; }
+
+    summary::after {
+      content: "";
+      position: absolute;
+      right: 18px;
+      top: 50%;
+      width: 8px;
+      height: 8px;
+      border-right: 2px solid var(--muted);
+      border-bottom: 2px solid var(--muted);
+      transform: translateY(-70%) rotate(45deg);
+    }
+
+    details[open] summary::after {
+      transform: translateY(-20%) rotate(225deg);
+    }
+
+    summary:focus-visible {
+      outline: 2px solid #9ecbff;
+      outline-offset: -2px;
+    }
+
+    .answer {
+      margin: 0;
+      padding: 0 16px 16px;
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+
+    .card {
+      background: linear-gradient(180deg, var(--card-2), var(--card));
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .contact-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 12px;
+    }
+
+    .contact-list li {
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .contact-list li:last-child {
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+
+    .label {
+      display: block;
+      color: var(--faint);
+      font-size: 0.82rem;
+      letter-spacing: 0.04em;
+      margin-bottom: 2px;
+    }
+
+    footer {
+      margin-top: 28px;
+      color: var(--faint);
+      font-size: 0.86rem;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="brand">
+        <img class="glyph" src="./pao-glyph.png" width="52" height="42" alt="">
+        <h1>單幫</h1>
+      </div>
+      <p class="subtitle">外送自動記帳・常見問題與客服支援</p>
+    </header>
+
+    <h2>常見問題</h2>
+    <section class="faq" aria-label="常見問題">
+      <details>
+        <summary>開啟螢幕錄製會不會錄到我的密碼或上傳畫面？</summary>
+        <p class="answer">所有畫面辨識都在你的 iPhone 本機離線完成，不會儲存任何錄影檔，也不會上傳到外部伺服器；只有你留在畫面上的外送單數字會被即時讀取。雖然跑單幫不會儲存或上傳任何畫面，但螢幕錄製期間系統仍會即時讀取螢幕內容；若要登入網銀、輸入密碼或處理私人敏感資訊，建議先暫時關閉螢幕錄製，跑完再重新開啟最安心。</p>
+      </details>
+
+      <details>
+        <summary>為什麼半夜 12 點過後的單還算在昨天？</summary>
+        <p class="answer">比照外送平台規則，每天以凌晨 4:00 換日（跨午夜跑宵夜不會被拆成兩天），每週一凌晨 4:00 換週。</p>
+      </details>
+
+      <details>
+        <summary>免費版跟 Pro 差在哪？截圖辨識有次數限制嗎？</summary>
+        <p class="answer">免費版可使用手動記帳、不限次數截圖匯入辨識，以及「上班」純計時器；Pro 則解鎖即時螢幕錄製自動記帳（免綁卡可先免費體驗前 3 單自動辨識）。</p>
+      </details>
+
+      <details>
+        <summary>保底倒數是什麼？為什麼倒數還沒結束時金額不會變？</summary>
+        <p class="answer">在「保底倒數」歸零前，代表目前跑的時間尚未超過該單的保底門檻，因此即時金額維持派單原價並顯示「派單保底」；超過門檻後系統才會自動加上預估待補金額並顯示「含待補 $X」。</p>
+      </details>
+
+      <details>
+        <summary>截圖辨識失敗或漏單怎麼辦？</summary>
+        <p class="answer">可直接點首頁「手動新增」補記，或點擊既有訂單修改店名、金額與時間；行程明細頁也支援批次匯入歷史截圖並自動標記重複單。</p>
+      </details>
+
+      <details>
+        <summary>跑整天手機發燙會不會很耗電？</summary>
+        <p class="answer">系統會偵測手機溫度自動在背景降低辨識頻率與動畫效果，盡量減少發熱與耗電，不需要手動調整。</p>
+      </details>
+
+      <details>
+        <summary>怎麼取消 Pro 訂閱？之後漲價會影響早鳥嗎？支援熊貓嗎？</summary>
+        <p class="answer">訂閱隨時可在 iPhone「設定 → Apple 帳號 → 訂閱項目」取消；早鳥方案（月繳 $88／年繳 $880）享有既有用戶鎖價保障，不受後續調價影響；v1.0 先支援 Uber Eats，後續版本規劃加入雙平台支援。</p>
+      </details>
+
+      <details>
+        <summary>為什麼開自動記帳（螢幕錄製）時，Apple Music 播放完全沒聲音？</summary>
+        <p class="answer">這是很多 iPhone 使用者一開始就會遇到的 iOS 系統版權保護（DRM）機制：在開啟系統螢幕錄製期間，Apple Music 等受版權保護的音樂會被 iOS 自動靜音，並非跑單幫異常。建議<strong>實測改用 YouTube Music</strong> 即可邊跑邊聽歌（同時確認錄製畫面下方的「麥克風」圖示保持關閉）；若一定要聽 Apple Music，也可改用免費「匯入截圖」模式記帳，不影響音樂播放。</p>
+      </details>
+    </section>
+
+    <h2>聯絡與支援</h2>
+    <section class="card" aria-label="聯絡與支援">
+      <ul class="contact-list">
+        <li>
+          <span class="label">Facebook 粉專私訊</span>
+          <a href="https://www.facebook.com/61597724802900" rel="noopener noreferrer">跑單幫 Facebook 粉專</a>
+        </li>
+        <li>
+          <span class="label">客服信箱</span>
+          <a href="mailto:gu8300@gmail.com">gu8300@gmail.com</a>
+        </li>
+        <li>
+          <span class="label">隱私權說明</span>
+          <a href="./privacy.html">隱私權政策</a>
+        </li>
+      </ul>
+    </section>
+
+    <footer>
+      本應用程式為獨立外送記帳與時薪分析工具，與 Uber Eats 或其他外送平台無任何從屬或官方合作關係。
+    </footer>
+  </main>
+</body>
+</html>
