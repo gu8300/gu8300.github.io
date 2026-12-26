@@ -386,34 +386,105 @@
   }
 
   var FIELD_ALIASES = {
-    name: ["姓名", "客戶姓名", "名字", "客戶名稱", "名稱", "聯絡人", "name"],
-    phone: ["電話", "手機", "聯絡電話", "行動電話", "電話號碼", "手機號碼", "phone", "tel", "mobile"],
-    code: ["內部客戶代號", "客戶代號", "客戶編號", "內部代號", "代號", "編號", "案號", "code"],
-    address: ["地址", "住址", "客戶地址", "施工地址", "案場地址", "安裝地址", "address"],
-    type: ["行程類型", "類型", "行程", "工作類型", "項目", "類別", "type"],
+    name: ["姓名", "客戶姓名", "名字", "客戶名稱", "名稱", "聯絡人", "業主", "客戶", "貴姓", "稱呼", "name"],
+    phone: ["電話", "手機", "聯絡電話", "行動電話", "市話", "家電", "公司電話", "電話號碼", "手機號碼", "phone", "tel", "mobile"],
+    code: ["內部客戶代號", "客戶代號", "客戶編號", "內部代號", "代號", "編號", "案號", "單號", "會員編號", "code"],
+    address: ["地址", "住址", "客戶地址", "聯絡地址", "通訊地址", "送貨地址", "施工地址", "案場地址", "安裝地址", "裝機地址", "戶籍地址", "府上地址", "地點", "位置", "address"],
+    type: ["行程類型", "類型", "行程", "工作類型", "項目", "工作項目", "服務項目", "類別", "type"],
     status: ["狀態", "進度", "進度狀態", "目前狀態", "status"],
     stay: ["停留分鐘", "停留", "預估分鐘", "停留時間"],
-    note: ["備註", "說明", "註記", "備注", "note", "remark"],
+    note: ["備註", "說明", "註記", "備注", "附註", "注意事項", "需求", "案情", "品項", "內容", "備註事項", "note", "remark"],
     lastVisit: ["最後拜訪日期", "最後拜訪", "上次拜訪", "拜訪日期"],
     anon: ["隨機代號", "去識別代號", "匿名代號"]
   };
-  function guessMapping(headers) {
-    var map = {}, used = {};
-    var hs = headers.map(function (h) { return norm(h).toLowerCase().replace(/[\s_\-]/g, ""); });
+  var CORE_FALLBACK_FIELDS = ["name", "phone", "code", "address", "type", "status", "note"];
+  function headerKey(h) {
+    return norm(h).toLowerCase().replace(/[\s_\-／/]/g, "");
+  }
+  function isBlankCell(v) {
+    var s = String(v == null ? "" : v).trim();
+    if (!s) return true;
+    var t = toHalf(s).replace(/\s+/g, "").toLowerCase();
+    if (!t) return true;
+    if (/^[\-—–－_./\\*＊]+$/.test(t)) return true;
+    return /^(無|没有|沒有|n\/a|na|null|undefined|none|nil|空白)$/.test(t);
+  }
+  function aliasScore(header, field) {
+    var h = headerKey(header);
+    if (!h) return 0;
+    var al = FIELD_ALIASES[field] || [];
+    var best = 0;
+    for (var k = 0; k < al.length; k++) {
+      var a = headerKey(al[k]);
+      if (!a) continue;
+      if (h === a) best = Math.max(best, 10000 - k);
+      else if (a.length >= 2 && h.indexOf(a) >= 0) best = Math.max(best, 1000 + a.length * 20 - k);
+    }
+    if (field === "address" && /地址|住址/.test(h)) best = Math.max(best, 1800);
+    if (field === "phone" && /電話|手機|市話/.test(h)) best = Math.max(best, 1800);
+    return best;
+  }
+  function bestFieldForHeader(header) {
+    var bestF = null, bestS = 0;
     Object.keys(FIELD_ALIASES).forEach(function (f) {
-      var al = FIELD_ALIASES[f];
-      for (var pass = 0; pass < 2 && map[f] == null; pass++) {
-        for (var i = 0; i < hs.length; i++) {
-          if (used[i] || !hs[i]) continue;
-          for (var k = 0; k < al.length; k++) {
-            var a = al[k].toLowerCase();
-            if (pass === 0 ? hs[i] === a : hs[i].indexOf(a) >= 0) { map[f] = i; used[i] = 1; break; }
-          }
-          if (map[f] != null) break;
-        }
+      var s = aliasScore(header, f);
+      if (s > bestS) { bestS = s; bestF = f; }
+    });
+    return bestS > 0 ? bestF : null;
+  }
+  function guessMapping(headers) {
+    var map = {}, bestScore = {};
+    (headers || []).forEach(function (h, i) {
+      var f = bestFieldForHeader(h);
+      if (!f) return;
+      var s = aliasScore(h, f);
+      if (map[f] == null || s > bestScore[f] || (s === bestScore[f] && i < map[f])) {
+        map[f] = i;
+        bestScore[f] = s;
       }
     });
     return map;
+  }
+  function fieldColumns(headers, field, map) {
+    var cols = [], seen = {}, claimed = {};
+    var primary = map && map[field] != null && map[field] !== "" ? +map[field] : null;
+    if (primary != null && isFinite(primary)) { cols.push(primary); seen[primary] = 1; }
+    if (map) Object.keys(map).forEach(function (f) {
+      if (f !== field && map[f] != null && map[f] !== "") claimed[+map[f]] = 1;
+    });
+    (headers || []).forEach(function (h, i) {
+      if (seen[i] || claimed[i]) return;
+      if (bestFieldForHeader(h) === field) { cols.push(i); seen[i] = 1; return; }
+      if (field === "address" && /地址|住址/.test(headerKey(h)) && !bestFieldForHeader(h)) { cols.push(i); seen[i] = 1; }
+    });
+    return cols;
+  }
+  function cellAt(row, i) {
+    return row[i] == null ? "" : String(row[i]).trim();
+  }
+  function firstFilled(row, cols) {
+    for (var i = 0; i < cols.length; i++) {
+      var v = cellAt(row, cols[i]);
+      if (!isBlankCell(v)) return v;
+    }
+    return "";
+  }
+  function samePhone(a, b) {
+    var da = digits(a), db = digits(b);
+    if (da && db) return da === db;
+    return norm(a) === norm(b);
+  }
+  function appendNote(note, piece) {
+    piece = String(piece == null ? "" : piece).trim();
+    if (!piece || isBlankCell(piece)) return note || "";
+    if (!note) return piece;
+    if (note.indexOf(piece) >= 0) return note;
+    return note + "；" + piece;
+  }
+  function extraFieldNote(header, field, value) {
+    var label = norm(header);
+    if (!label) label = field === "address" ? "另一地址" : "另一電話";
+    return label + "：" + value;
   }
   function findHeaderRow(rows) {
     for (var r = 0; r < Math.min(rows.length, 10); r++) {
@@ -426,11 +497,48 @@
     if (headerRow == null) headerRow = findHeaderRow(rows);
     var headers = rows[headerRow] || [];
     var map = mapping || guessMapping(headers);
+    var cols = {};
+    Object.keys(FIELD_ALIASES).forEach(function (f) {
+      if (CORE_FALLBACK_FIELDS.indexOf(f) >= 0) {
+        if (mapping && (mapping[f] == null || mapping[f] === "")) cols[f] = [];
+        else cols[f] = fieldColumns(headers, f, map);
+      } else if (map[f] != null && map[f] !== "") cols[f] = [+map[f]];
+      else cols[f] = [];
+    });
     var out = [];
     for (var r = headerRow + 1; r < rows.length; r++) {
       var row = rows[r] || [];
       var rec = {};
-      Object.keys(FIELD_ALIASES).forEach(function (f) { if (map[f] != null && map[f] !== "") rec[f] = row[map[f]] == null ? "" : String(row[map[f]]).trim(); });
+      ["name", "code", "type", "status"].forEach(function (f) {
+        rec[f] = firstFilled(row, cols[f] || []);
+      });
+      rec.address = firstFilled(row, cols.address || []);
+      rec.phone = firstFilled(row, cols.phone || []);
+      var extras = [];
+      (cols.address || []).forEach(function (ci) {
+        var v = cellAt(row, ci);
+        if (isBlankCell(v) || !rec.address) return;
+        if (norm(v) === norm(rec.address)) return;
+        extras.push(extraFieldNote(headers[ci], "address", v));
+      });
+      (cols.phone || []).forEach(function (ci) {
+        var v = cellAt(row, ci);
+        if (isBlankCell(v) || !rec.phone) return;
+        if (samePhone(v, rec.phone)) return;
+        extras.push(extraFieldNote(headers[ci], "phone", v));
+      });
+      var note = "";
+      var noteCols = cols.note || [];
+      if (mapping && (mapping.note == null || mapping.note === "") && extras.length) noteCols = [];
+      noteCols.forEach(function (ci) {
+        var v = cellAt(row, ci);
+        if (!isBlankCell(v)) note = appendNote(note, v);
+      });
+      extras.forEach(function (piece) { note = appendNote(note, piece); });
+      rec.note = note;
+      ["stay", "lastVisit", "anon"].forEach(function (f) {
+        if (cols[f] && cols[f].length) rec[f] = firstFilled(row, cols[f]);
+      });
       if (!rec.name && !rec.phone && !rec.code && !rec.address) continue;
       rec._row = r + 1;
       out.push(rec);
