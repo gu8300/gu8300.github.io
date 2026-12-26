@@ -450,13 +450,13 @@ $("importFile").onchange=async function(){
     }
     tables = tables.filter(function(t){ return t.rows && t.rows.length; });
     if(!tables.length) throw new Error("檔案裡沒有資料");
-    var needMap = tables.some(function(t){ var h=E.findHeaderRow(t.rows); var mp=E.guessMapping(t.rows[h]||[]); return mp.address==null || (mp.name==null && mp.code==null); });
+    var needMap = tables.some(function(t){ var h=E.findHeaderRow(t.rows); var mp=E.inferMapping(t.rows, h); return mp.address==null || (mp.name==null && mp.code==null); });
     if(needMap && tables.length===1){ pendingTables=tables; showMapping(tables[0]); msg.textContent="請確認欄位對應後按「確認匯入」。"; return; }
     doImport(tables, null);
   }catch(e){ msg.className="msg warn-t"; msg.textContent="匯入失敗：" + (e && e.message || e); }
 };
 function showMapping(t){
-  var h = E.findHeaderRow(t.rows), headers = t.rows[h]||[], mp = E.guessMapping(headers);
+  var h = E.findHeaderRow(t.rows), headers = h>=0 ? (t.rows[h]||[]) : ((t.rows[0]||[]).map(function(_,i){ return "第 "+(i+1)+" 欄"; })), mp = E.inferMapping(t.rows, h);
   var fields = [["name","姓名"],["phone","電話"],["address","地址"],["code","客戶代號"],["type","類型"],["status","狀態"],["note","備註"]];
   var box=$("mapBox"); box.classList.remove("hidden");
   box.innerHTML = fields.map(function(f){

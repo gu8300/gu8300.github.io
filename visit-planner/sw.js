@@ -1,5 +1,5 @@
 /* 外訪排程 PWA：離線可用。頁面與程式採「先連網、失敗用快取」，確保更新後拿到新版；圖示與路網採 Cache-First。只快取同網域靜態檔，不快取任何使用者資料。 */
-var VERSION = "visit-planner-v2";
+var VERSION = "visit-planner-v4";
 var ASSETS = ["./", "./index.html", "./engine.js", "./road_intersections.json", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
