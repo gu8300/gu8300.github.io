@@ -432,6 +432,20 @@
     });
     return bestS > 0 ? bestF : null;
   }
+  function headerMatchKind(header, field) {
+    var h = headerKey(header);
+    if (!h) return "";
+    var al = FIELD_ALIASES[field] || [];
+    for (var k = 0; k < al.length; k++) {
+      var a = headerKey(al[k]);
+      if (!a) continue;
+      if (h === a) return "strong";
+      if (a.length >= 2 && h.indexOf(a) >= 0) return "weak";
+    }
+    if (field === "address" && /地址|住址/.test(h)) return "weak";
+    if (field === "phone" && /電話|手機|市話/.test(h)) return "weak";
+    return "";
+  }
   function guessMapping(headers) {
     var map = {}, bestScore = {};
     (headers || []).forEach(function (h, i) {
@@ -444,6 +458,72 @@
       }
     });
     return map;
+  }
+  function looksLikeTwAddress(v) {
+    var a = norm(v);
+    if (!a || a.length < 4) return false;
+    if (/[縣市區鄉鎮]/.test(a) && /[路街道巷弄號樓]/.test(a)) return true;
+    if (/[路街道].*\d+\s*號/.test(a)) return true;
+    if (/(特區|重劃區|社區|大樓|商圈|園區).{0,12}\d+/.test(a) && /號|樓/.test(a)) return true;
+    return false;
+  }
+  function looksLikeTwPhone(v) {
+    var raw = toHalf(v);
+    var d = digits(raw);
+    if (/^09\d{8}$/.test(d) || /^8869\d{8}$/.test(d) || /^0[2-8]\d{7,8}$/.test(d)) return true;
+    if (/09\d{8}/.test(d) || /8869\d{8}/.test(d)) return true;
+    var m = raw.match(/0[2-8][\d\-\s]{7,12}/);
+    if (m && /^0[2-8]\d{7,8}$/.test(digits(m[0]))) return true;
+    return false;
+  }
+  function looksLikeTypeValue(v) {
+    var s = norm(v);
+    return /^(丈量|拜訪|安裝|維修)$/.test(s) || /^(丈量|拜訪|安裝|維修)[\s\/、,，]/.test(s);
+  }
+  function looksLikeNameValue(v) {
+    var s = norm(v);
+    if (!s || looksLikeTwAddress(s) || looksLikeTwPhone(s) || looksLikeTypeValue(s)) return false;
+    if (/[路街號區市縣鄉鎮巷弄樓]/.test(s)) return false;
+    if (/(先生|小姐|太太|女士|師傅|店長)$/.test(s) && /^[\u4e00-\u9fff]{2,8}(先生|小姐|太太|女士|師傅|店長)$/.test(s)) return true;
+    return /^[\u4e00-\u9fff]{2,4}$/.test(s);
+  }
+  function looksLikeCodeValue(v) {
+    var s = norm(v).replace(/\s/g, "");
+    return /^[A-Za-z]{1,4}[-_]?\d{2,6}$/.test(s);
+  }
+  function columnSample(rows, headerRow, col) {
+    var start = headerRow >= 0 ? headerRow + 1 : 0;
+    var end = Math.min(rows.length, start + 40);
+    var nonempty = 0, address = 0, phone = 0, type = 0, name = 0, code = 0;
+    for (var r = start; r < end; r++) {
+      var v = cellAt(rows[r] || [], col);
+      if (isBlankCell(v)) continue;
+      nonempty++;
+      if (looksLikeTwAddress(v)) address++;
+      if (looksLikeTwPhone(v)) phone++;
+      if (looksLikeTypeValue(v)) type++;
+      if (looksLikeNameValue(v)) name++;
+      if (looksLikeCodeValue(v)) code++;
+    }
+    return { nonempty: nonempty, address: address, phone: phone, type: type, name: name, code: code };
+  }
+  function contentHits(stat, key) {
+    var hits = stat[key] || 0;
+    return !!(stat.nonempty && hits >= 1 && hits / stat.nonempty >= 0.3);
+  }
+  function bestContentField(stat, allowName, allowCode) {
+    if (contentHits(stat, "phone")) return "phone";
+    if (contentHits(stat, "address")) return "address";
+    if (contentHits(stat, "type")) return "type";
+    if (allowCode && contentHits(stat, "code")) return "code";
+    if (allowName && contentHits(stat, "name")) return "name";
+    return "";
+  }
+  function tableWidth(rows, headers, headerRow) {
+    var n = (headers || []).length;
+    var start = headerRow >= 0 ? headerRow + 1 : 0;
+    for (var r = start; r < rows.length; r++) n = Math.max(n, (rows[r] || []).length);
+    return n;
   }
   function fieldColumns(headers, field, map) {
     var cols = [], seen = {}, claimed = {};
@@ -458,6 +538,83 @@
       if (field === "address" && /地址|住址/.test(headerKey(h)) && !bestFieldForHeader(h)) { cols.push(i); seen[i] = 1; }
     });
     return cols;
+  }
+  function inferFieldColumns(rows, headers, headerRow, map, mappingLocked) {
+    var cols = {};
+    Object.keys(FIELD_ALIASES).forEach(function (f) {
+      if (CORE_FALLBACK_FIELDS.indexOf(f) >= 0) {
+        if (mappingLocked && (map[f] == null || map[f] === "")) cols[f] = [];
+        else cols[f] = fieldColumns(headers, f, map);
+      } else if (map[f] != null && map[f] !== "") cols[f] = [+map[f]];
+      else cols[f] = [];
+    });
+    var width = tableWidth(rows, headers, headerRow);
+    var owner = {}, strong = {};
+    Object.keys(cols).forEach(function (f) {
+      (cols[f] || []).forEach(function (i) {
+        owner[i] = f;
+        if (headers[i] && headerMatchKind(headers[i], f) === "strong") strong[i] = f;
+      });
+    });
+    function addCol(field, i) {
+      if (!cols[field]) cols[field] = [];
+      if (cols[field].indexOf(i) < 0) cols[field].push(i);
+      owner[i] = field;
+    }
+    function removeCol(field, i) {
+      cols[field] = (cols[field] || []).filter(function (x) { return x !== i; });
+      if (owner[i] === field) delete owner[i];
+    }
+    function tryAssign(i, inferred) {
+      if (!inferred) return;
+      if (mappingLocked && (map[inferred] == null || map[inferred] === "") && CORE_FALLBACK_FIELDS.indexOf(inferred) >= 0) return;
+      if (mappingLocked && owner[i] && map[owner[i]] === i && owner[i] !== inferred) return;
+      if (strong[i] && strong[i] !== inferred) return;
+      if (owner[i] && owner[i] !== inferred) {
+        if (strong[i]) return;
+        var prev = owner[i];
+        removeCol(prev, i);
+        if (map[prev] === i) delete map[prev];
+      }
+      addCol(inferred, i);
+    }
+    for (var i = 0; i < width; i++) {
+      var stat = columnSample(rows, headerRow, i);
+      tryAssign(i, bestContentField(stat, false, false));
+    }
+    ["address", "phone", "type"].forEach(function (field) {
+      if (mappingLocked && (map[field] == null || map[field] === "")) return;
+      for (var c = 0; c < width; c++) {
+        if (strong[c] && strong[c] !== field) continue;
+        var st = columnSample(rows, headerRow, c);
+        if (!contentHits(st, field)) continue;
+        tryAssign(c, field);
+      }
+    });
+    var nameFound = (cols.name || []).length > 0;
+    var codeFound = (cols.code || []).length > 0;
+    if (!nameFound || !codeFound) {
+      for (var n = 0; n < width; n++) {
+        if (owner[n]) continue;
+        var ns = columnSample(rows, headerRow, n);
+        if (!codeFound && contentHits(ns, "code")) { tryAssign(n, "code"); codeFound = true; continue; }
+        if (!nameFound && contentHits(ns, "name")) { tryAssign(n, "name"); nameFound = true; }
+      }
+    }
+    Object.keys(map).forEach(function (f) {
+      if (map[f] != null && cols[f] && cols[f].indexOf(+map[f]) < 0) delete map[f];
+    });
+    Object.keys(cols).forEach(function (f) {
+      if ((map[f] == null || map[f] === "") && cols[f] && cols[f].length) map[f] = cols[f][0];
+    });
+    return cols;
+  }
+  function inferMapping(rows, headerRow) {
+    if (headerRow == null) headerRow = findHeaderRow(rows);
+    var headers = headerRow >= 0 ? (rows[headerRow] || []) : [];
+    var map = guessMapping(headers);
+    inferFieldColumns(rows, headers, headerRow, map, false);
+    return map;
   }
   function cellAt(row, i) {
     return row[i] == null ? "" : String(row[i]).trim();
@@ -486,27 +643,69 @@
     if (!label) label = field === "address" ? "另一地址" : "另一電話";
     return label + "：" + value;
   }
+  function rowLooksLikeData(row) {
+    var nonempty = 0, hits = 0;
+    (row || []).forEach(function (cell) {
+      var v = String(cell == null ? "" : cell).trim();
+      if (isBlankCell(v)) return;
+      nonempty++;
+      if (looksLikeTwAddress(v) || looksLikeTwPhone(v) || looksLikeNameValue(v) || looksLikeCodeValue(v) || looksLikeTypeValue(v)) hits++;
+    });
+    return nonempty > 0 && hits / nonempty >= 0.4;
+  }
+  function rowLooksLikeHeader(row) {
+    var m = guessMapping(row || []);
+    if ((m.name != null || m.code != null || m.phone != null) && (m.address != null || m.phone != null || m.name != null)) return true;
+    if (rowLooksLikeData(row)) return false;
+    var labels = 0, nonempty = 0;
+    (row || []).forEach(function (cell) {
+      var v = String(cell == null ? "" : cell).trim();
+      if (!v) return;
+      nonempty++;
+      if (v.length <= 12 && !looksLikeTwAddress(v) && !looksLikeTwPhone(v)) labels++;
+    });
+    return nonempty > 0 && labels === nonempty;
+  }
   function findHeaderRow(rows) {
     for (var r = 0; r < Math.min(rows.length, 10); r++) {
-      var m = guessMapping(rows[r] || []);
-      if ((m.name != null || m.code != null || m.phone != null) && (m.address != null || m.phone != null || m.name != null)) return r;
+      if (rowLooksLikeHeader(rows[r] || [])) return r;
     }
+    if (rows[0] && rowLooksLikeData(rows[0])) return -1;
     return 0;
+  }
+  function classifiedIndex(cols) {
+    var claimed = {};
+    Object.keys(cols || {}).forEach(function (f) {
+      (cols[f] || []).forEach(function (i) { claimed[i] = f; });
+    });
+    return claimed;
+  }
+  function rescueRowFields(row, rec, cols, headers) {
+    var claimed = classifiedIndex(cols);
+    var width = Math.max(row.length, (headers || []).length);
+    if (!rec.address) {
+      for (var i = 0; i < width; i++) {
+        if (claimed[i] && claimed[i] !== "note") continue;
+        var v = cellAt(row, i);
+        if (!isBlankCell(v) && looksLikeTwAddress(v)) { rec.address = v; break; }
+      }
+    }
+    if (!rec.phone) {
+      for (var j = 0; j < width; j++) {
+        if (claimed[j] && claimed[j] !== "note") continue;
+        var p = cellAt(row, j);
+        if (!isBlankCell(p) && looksLikeTwPhone(p)) { rec.phone = p; break; }
+      }
+    }
   }
   function rowsToRecords(rows, mapping, headerRow) {
     if (headerRow == null) headerRow = findHeaderRow(rows);
-    var headers = rows[headerRow] || [];
-    var map = mapping || guessMapping(headers);
-    var cols = {};
-    Object.keys(FIELD_ALIASES).forEach(function (f) {
-      if (CORE_FALLBACK_FIELDS.indexOf(f) >= 0) {
-        if (mapping && (mapping[f] == null || mapping[f] === "")) cols[f] = [];
-        else cols[f] = fieldColumns(headers, f, map);
-      } else if (map[f] != null && map[f] !== "") cols[f] = [+map[f]];
-      else cols[f] = [];
-    });
+    var headers = headerRow >= 0 ? (rows[headerRow] || []) : [];
+    var map = mapping ? Object.assign({}, mapping) : guessMapping(headers);
+    var cols = inferFieldColumns(rows, headers, headerRow, map, !!mapping);
     var out = [];
-    for (var r = headerRow + 1; r < rows.length; r++) {
+    var start = headerRow >= 0 ? headerRow + 1 : 0;
+    for (var r = start; r < rows.length; r++) {
       var row = rows[r] || [];
       var rec = {};
       ["name", "code", "type", "status"].forEach(function (f) {
@@ -514,6 +713,7 @@
       });
       rec.address = firstFilled(row, cols.address || []);
       rec.phone = firstFilled(row, cols.phone || []);
+      rescueRowFields(row, rec, cols, headers);
       var extras = [];
       (cols.address || []).forEach(function (ci) {
         var v = cellAt(row, ci);
@@ -1327,7 +1527,7 @@
     haversine: haversine, roadKm: roadKm, travelMin: travelMin, nearestNeighbor: nearestNeighbor, twoOpt: twoOpt, optimizeRoute: optimizeRoute, pathKm: pathKm,
     defaultState: defaultState, todayStr: todayStr, addDays: addDays, uid: uid, assignAnon: assignAnon, ensureAnons: ensureAnons, newClient: newClient,
     normType: normType, normStatus: normStatus, clampStay: clampStay, touch: touch,
-    guessMapping: guessMapping, findHeaderRow: findHeaderRow, rowsToRecords: rowsToRecords, mergeRecords: mergeRecords, FIELD_ALIASES: FIELD_ALIASES,
+    guessMapping: guessMapping, inferMapping: inferMapping, findHeaderRow: findHeaderRow, rowsToRecords: rowsToRecords, mergeRecords: mergeRecords, FIELD_ALIASES: FIELD_ALIASES,
     parseCSV: parseCSV, readTableFile: readTableFile, readWorkbook: readWorkbook, buildXlsx: buildXlsx, exportXlsx: exportXlsx, exportCSV: exportCSV,
     exportBackup: exportBackup, parseBackup: parseBackup, progressSnapshot: progressSnapshot, mergeProgress: mergeProgress, stripCache: stripCache,
     findById: findById, findByAnon: findByAnon, clientGeo: clientGeo, clientRegion: clientRegion, allOrigins: allOrigins, getOrigin: getOrigin, overview: overview,

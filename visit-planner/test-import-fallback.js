@@ -167,7 +167,76 @@ function recByName(records, name) {
   eq(map.phone, 3, "聯絡電話對應電話");
 })();
 
-// 8) Excel 路徑：同一套 rowsToRecords 也能吃 xlsx
+// 8) 怪異欄名：靠內容反推地址／電話／姓名
+(function () {
+  var csv = [
+    "A欄,B欄,居住處,手機2,其他",
+    "林測試,T-W01," + ADDR_A + "," + PHONE_A + ",上午可訪",
+    "陳樣本,T-W02," + ADDR_B + "," + PHONE_B + ",需帶樣品",
+    "黃案例,T-W03," + ADDR_D + "," + PHONE_D + ","
+  ].join("\n");
+  var rows = E.parseCSV(csv);
+  var map = E.inferMapping(rows, E.findHeaderRow(rows));
+  assert(map.address != null && map.phone != null && map.name != null, "怪異欄名應能反推出姓名、地址、電話");
+  var rr = E.rowsToRecords(rows);
+  eq(rr.records.length, 3, "怪異欄名應匯入 3 筆且不漏列");
+  eq(rr.records[0].name, "林測試", "A欄內容反推為姓名");
+  eq(rr.records[0].address, ADDR_A, "居住處內容反推為地址");
+  eq(rr.records[0].phone, PHONE_A, "手機2內容反推為電話");
+  eq(rr.records[1].address, ADDR_B, "第二筆地址不可漏");
+  eq(rr.records[2].phone, PHONE_D, "第三筆電話不可漏");
+})();
+
+// 9) 完全無關欄名，但內容是台灣地址與 09 電話
+(function () {
+  var csv = [
+    "欄位3,客戶資訊,備忘,其他",
+    "林測試," + ADDR_A + "," + PHONE_A + ",丈量",
+    "陳樣本," + ADDR_B + "," + PHONE_B + ",拜訪",
+    "黃案例," + ADDR_C1 + "," + PHONE_D + ",安裝"
+  ].join("\n");
+  var rr = E.rowsToRecords(E.parseCSV(csv));
+  eq(rr.records.length, 3, "無關欄名仍應匯入 3 筆");
+  eq(rr.records[0].name, "林測試", "欄位3 反推姓名");
+  eq(rr.records[0].address, ADDR_A, "客戶資訊雖含「客戶」但內容是地址");
+  eq(rr.records[0].phone, PHONE_A, "備忘欄內容反推電話");
+  eq(rr.records[0].type, "丈量", "其他欄內容反推行程類型");
+  eq(rr.records[1].address, ADDR_B, "無關欄名第二筆地址");
+  eq(rr.records[2].phone, PHONE_D, "無關欄名第三筆電話");
+})();
+
+// 10) 完全沒有標題列
+(function () {
+  var csv = [
+    "林測試," + ADDR_A + "," + PHONE_A,
+    "陳樣本," + ADDR_B + "," + PHONE_B
+  ].join("\n");
+  var rows = E.parseCSV(csv);
+  eq(E.findHeaderRow(rows), -1, "資料列不應被誤判成標題");
+  var rr = E.rowsToRecords(rows);
+  eq(rr.records.length, 2, "無標題仍應保留全部資料列");
+  eq(rr.records[0].name, "林測試", "無標題第一筆姓名");
+  eq(rr.records[0].address, ADDR_A, "無標題第一筆地址");
+  eq(rr.records[0].phone, PHONE_A, "無標題第一筆電話");
+  eq(rr.records[1].address, ADDR_B, "無標題第二筆地址");
+})();
+
+// 11) 單格逐列補救：地址欄空白，未歸類欄偶發出現地址
+(function () {
+  var csv = [
+    "姓名,地址,其他,電話",
+    "林測試,," + ADDR_A + "," + PHONE_A,
+    "陳樣本," + ADDR_B + ",一般備註," + PHONE_B,
+    "黃案例," + ADDR_C1 + ",另一備註," + PHONE_D,
+    "吳樣本," + ADDR_D + ",再一筆備註,0900000005"
+  ].join("\n");
+  var rr = E.rowsToRecords(E.parseCSV(csv));
+  eq(rr.records[0].address, ADDR_A, "地址欄空白時應從其他欄單格補救");
+  eq(rr.records[0].phone, PHONE_A, "補救列電話仍正確");
+  eq(rr.records[1].address, ADDR_B, "其他列仍走主地址欄");
+})();
+
+// 12) Excel 路徑：同一套 rowsToRecords 也能吃 xlsx
 (function () {
   var xlsx = E.buildXlsx([{
     name: "測試名單",
