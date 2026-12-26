@@ -13,6 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/leaflet.css">
 <style>
 :root{--bg:#07080b;--card:#14161c;--card2:#1b1e26;--line:rgba(255,255,255,.08);--tx:#f2f3f5;--sub:#a3a8b3;--blue:#4c8dff;--green:#2fbf71;--amber:#f0a93b;--red:#ef5b5b;--nav:64px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -95,6 +96,43 @@ nav button.on{color:#fff;background:#1a2030}
 .sheet h2{margin:0 0 6px;font-size:19px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 16px);background:#262a35;border:1px solid var(--line);padding:10px 16px;border-radius:12px;z-index:50;max-width:90vw;display:none;font-size:15px}
+
+/* 當日地圖（方案 A） */
+.dm-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}
+.dm-head b{font-size:17px}
+.dm-tools{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.dm-gmaps{display:grid;grid-template-columns:1fr;gap:8px}
+.dm-gmaps.multi{grid-template-columns:1fr 1fr}
+.dm-gmaps a{min-height:48px;font-weight:700;white-space:normal;text-align:center;line-height:1.25;padding:6px 10px}
+.dm-moderow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dm-moderow .seg{flex:1}
+.dm-moderow .seg button{min-height:40px;font-size:14px}
+.daymap{position:relative;width:100%;height:340px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#0f131b}
+.dm-leaflet,.dm-svgbox{position:absolute;inset:0}
+.dm-svg{display:block}
+.dm-badge{position:absolute;right:8px;top:8px;z-index:500;font-size:12px;padding:4px 9px;border-radius:999px;background:rgba(13,15,20,.86);border:1px solid var(--line);color:#d7dbe3;pointer-events:none}
+.dm-badge.offline{color:#ffd28a}
+.dm-divicon{background:none;border:0}
+.dm-pin{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;color:#0b0d12;border:2.5px solid #0b0d12;box-shadow:0 1px 4px rgba(0,0,0,.45);font-variant-numeric:tabular-nums}
+.dm-pin.sel{box-shadow:0 0 0 3px #fff,0 1px 4px rgba(0,0,0,.45)}
+.dm-arrow{width:0;height:0;border-top:6px solid transparent;border-bottom:6px solid transparent;border-left:11px solid #cfe0ff;filter:drop-shadow(0 0 1px #1d3f7a);transform-origin:50% 50%;margin:1px 0 0 2px}
+.dm-flag{position:relative;width:12px;height:12px}
+.dm-flag .dot{position:absolute;left:0;top:0;box-sizing:border-box;width:12px;height:12px;border-radius:50%;background:#2fbf71;border:2px solid #fff}
+.dm-flag .pole{position:absolute;left:5px;top:-26px;width:2.5px;height:26px;background:#1f7a49}
+.dm-flag .tri{position:absolute;left:7px;top:-26px;width:0;height:0;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:18px solid #2fbf71}
+.dm-flag .lbl{position:absolute;left:50%;transform:translateX(-50%);top:-50px;white-space:nowrap;font-size:12px;font-weight:700;color:#14532d;background:#d9f7e5;border:1px solid rgba(47,191,113,.7);border-radius:9px;padding:1px 7px}
+.leaflet-container{background:#e8ecf1;font:inherit}
+.leaflet-control-attribution{font-size:10px}
+.dm-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:13px;color:var(--sub)}
+.dm-legend span{display:inline-flex;align-items:center;gap:5px}
+.dm-legend i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.dm-legend .o{background:#2fbf71}.dm-legend .d{background:#6f9a80}.dm-legend .m{background:#f0a93b}.dm-legend .v{background:#4c8dff}
+.dm-pick{margin-top:10px;border:1px solid var(--line);border-radius:14px;background:#0f1117;padding:12px}
+.dm-pick.sel{border-color:rgba(240,169,59,.55)}
+.dm-pick .top .num{background:#3a2f17;color:#ffd28a}
+.dm-pick .acts{grid-template-columns:1fr 1fr}
+.dm-pick .nm2{font-size:18px;font-weight:700;margin-left:auto;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stop.picked{border-color:rgba(240,169,59,.7);box-shadow:0 0 0 1px rgba(240,169,59,.35)}
 .hidden{display:none!important}
 </style>
 </head>
@@ -114,6 +152,17 @@ nav button.on{color:#fff;background:#1a2030}
     <div class="hint" id="originHint" style="margin-top:8px"></div>
   </div>
   <div class="sum" id="planSum"></div>
+  <section class="card hidden" id="dayMapCard" aria-label="當日地圖">
+    <div class="dm-head"><b>當日地圖</b><span class="hint" id="dayMapDate"></span></div>
+    <div class="dm-tools">
+      <div id="gmapsDay" class="dm-gmaps"></div>
+      <div class="dm-moderow"><div class="seg" id="mapModeSeg" role="group" aria-label="地圖模式"><button type="button" data-m="street">街道地圖</button><button type="button" data-m="offline">離線路線圖</button></div></div>
+    </div>
+    <div id="dayMap" class="daymap"></div>
+    <div class="dm-legend"><span><i class="o"></i>起點</span><span><i class="d"></i>已完成</span><span><i class="m"></i>丈量</span><span><i class="v"></i>拜訪</span></div>
+    <div id="mapPick" class="dm-pick hint">點地圖編號或下方清單，查看該站。</div>
+    <p class="hint" id="dayMapNote" style="margin:8px 2px 0"></p>
+  </section>
   <div id="stops"></div>
   <button class="endbtn" id="endBtn">結束今日，未完自動排明天</button>
 </main>
@@ -177,6 +226,8 @@ nav button.on{color:#fff;background:#1a2030}
 <div id="modal"></div>
 
 <script src="engine.js"></script>
+<script src="vendor/leaflet.js"></script>
+<script src="map.js"></script>
 <script>
 (function(){
 "use strict";
@@ -307,11 +358,13 @@ function renderToday(){
   $("dateLine").textContent = E.todayStr() + "（週"+wd+"）" + (plan && plan.date && plan.date!==E.todayStr() ? "・目前路線日期 " + plan.date : "");
   if(!state.clients.length){
     $("planSum").innerHTML="";
+    hideDayMap();
     box.innerHTML = '<div class="card empty">還沒有客戶名單<br>到下方「匯入與備份」→ ① 匯入客戶 Excel / CSV</div>';
     $("endBtn").classList.add("hidden"); return;
   }
   if(!plan || !plan.stops.length){
     $("planSum").innerHTML="";
+    hideDayMap();
     box.innerHTML = '<div class="card empty">今天還沒排路線<br>按上方「一鍵排今日路線」</div>';
     $("endBtn").classList.toggle("hidden", !plan); return;
   }
@@ -341,6 +394,13 @@ function renderToday(){
   }).join("");
   box.querySelectorAll(".stop").forEach(function(el){
     var id = el.dataset.id;
+    el.addEventListener("click", function(ev){
+      if(ev.target.closest("button,a")) return;
+      mapSel = id;
+      if(dayMap) dayMap.select(id, true);
+      renderPick(id);
+      var card=$("dayMapCard"); if(card && !card.classList.contains("hidden")) card.scrollIntoView({behavior:"smooth", block:"start"});
+    });
     el.querySelectorAll("[data-act]").forEach(function(b){
       b.onclick=function(){
         var s = state.plan.stops.filter(function(x){return x.id===id;})[0]; if(!s) return;
@@ -352,6 +412,7 @@ function renderToday(){
       };
     });
   });
+  renderDayMap();
 }
 
 $("endBtn").onclick=function(){
@@ -593,6 +654,67 @@ $("deidApply").onclick=function(){
   save(); render();
   msg.className="msg ok-t"; msg.textContent="已依 AI 順序還原成今日路線：" + r.clients.length + " 家" + (r.unknown.length?"（找不到："+r.unknown.join("、")+"）":"") + "。到「今日路線」查看。";
 };
+
+
+// ---------- 當日地圖（方案 A：純本地直線箭頭，離線自動退回 SVG 路線圖） ----------
+var dayMap = null, mapSel = null, mapPref = "auto";
+function hideDayMap(){ var c=$("dayMapCard"); if(c) c.classList.add("hidden"); }
+function originDisplayName(o){ return o && o.name && !/^出發點 [AB]/.test(o.name) ? o.name : (o ? (o.region || "起點") : "起點"); }
+function renderPick(id){
+  var box=$("mapPick"); if(!box) return;
+  var plan=state.plan;
+  var idx = plan ? plan.stops.map(function(s){return s.id;}).indexOf(id) : -1;
+  var c = idx>=0 ? E.findById(state, id) : null;
+  document.querySelectorAll("#stops .stop").forEach(function(el){ el.classList.toggle("picked", !!c && el.dataset.id===id); });
+  if(!c){ box.className="dm-pick hint"; box.innerHTML="點地圖編號或下方清單，查看該站。"; return; }
+  var s = plan.stops[idx];
+  var tel = E.telHref(c.phone);
+  var stTxt = s.state==="done" ? "已完成" : s.state==="skipped" ? "已改明天" : "待訪";
+  box.className="dm-pick sel";
+  box.innerHTML = '<div class="top"><div class="num">'+ (idx+1) +'</div><div class="time">'+esc(s.arrive||"--:--")+'</div><div class="nm2">'+esc(c.name||c.code||c.anon)+'</div></div>'
+    + '<div class="meta"><span class="tag '+(c.type==="丈量"?"m":"v")+'">'+esc(c.type)+' '+(+s.stay||0)+'分</span><span class="tag'+(s.state==="done"?" st":"")+'">'+stTxt+'</span></div>'
+    + '<div class="acts">'
+    + (tel ? '<a class="btn" href="'+esc(tel)+'">撥號</a>' : '<button disabled>撥號</button>')
+    + (c.address ? '<a class="btn primary" target="_blank" rel="noopener" href="'+esc(E.mapsSingle(c.address))+'">導航</a>' : '<button disabled>導航</button>')
+    + '</div>';
+}
+function syncModeSeg(info){
+  var seg=$("mapModeSeg"); if(!seg) return;
+  seg.querySelectorAll("button").forEach(function(b){ b.classList.toggle("on", b.dataset.m===info.mode); });
+}
+function renderDayMap(){
+  var card=$("dayMapCard"), plan=state.plan;
+  if(!card) return;
+  if(!plan || !plan.stops.length || !state.clients.length){ hideDayMap(); return; }
+  card.classList.remove("hidden");
+  var model = E.dayMapModel(state, plan);
+  var o = originById(plan.originId || state.settings.originId);
+  $("dayMapDate").textContent = (plan.date || "") + "・" + model.stops.length + " 站";
+  var links = E.dayRouteLinks(state, plan);
+  var gb=$("gmapsDay");
+  gb.classList.toggle("multi", links.length>1);
+  gb.innerHTML = links.map(function(l){ return '<a class="btn primary" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" href="'+esc(l.url)+'">'+(links.length>1?"🧭 ":"🧭 ")+esc(l.label)+'</a>'; }).join("") || '<button disabled>沒有可導航的站</button>';
+  if(!dayMap){
+    dayMap = VisitDayMap.create($("dayMap"), { onSelect:function(id){ mapSel=id; renderPick(id); }, onMode:syncModeSeg });
+    dayMap.setPref(mapPref);
+  }
+  if(mapSel && !model.stops.some(function(s){return s.id===mapSel;})) mapSel=null;
+  dayMap.update(model, mapSel);
+  renderPick(mapSel);
+  var notes=[];
+  if(!model.origin) notes.push("出發點「"+originDisplayName(o)+"」尚未定位，地圖只顯示各站；到「匯入與備份 → ③ 設定出發點」填地址即可顯示起點。");
+  if(model.missing) notes.push("有 "+model.missing+" 站沒有可用座標，未標在地圖上。");
+  notes.push("路線為各點之間的直線順序，實際道路請按上方按鈕開 Google Maps。街道地圖只載入地圖圖磚，不會送出姓名、電話或地址。");
+  $("dayMapNote").textContent = notes.join(" ");
+}
+$("mapModeSeg").querySelectorAll("button").forEach(function(b){
+  b.onclick=function(){
+    mapPref = b.dataset.m;
+    if(!dayMap) return;
+    dayMap.setPref(mapPref);
+    if(mapPref==="street" && dayMap.getMode()!=="street") toast(navigator.onLine===false ? "目前離線，已顯示離線路線圖" : "街道地圖暫時載入不到，已顯示離線路線圖");
+  };
+});
 
 // ---------- 總渲染 ----------
 function render(){

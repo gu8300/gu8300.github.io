@@ -1781,6 +1781,63 @@
   var MOBILE_MODE = false;
   function setMobileMode(v) { MOBILE_MODE = !!v; }
 
+
+  // ---------- 當日地圖（方案 A：純本地直線箭頭） ----------
+  function originPoint(state, originId) {
+    var raw = allOrigins(state).filter(function (x) { return x.id === (originId || state.settings.originId); })[0] || null;
+    if (!raw) return null;
+    if (raw.lat != null && raw.lon != null) return { lat: +raw.lat, lon: +raw.lon, located: true };
+    if (raw.address) { var g = geocode(raw.address); if (g && g.lat != null && g.level !== "unknown") return { lat: g.lat, lon: g.lon, located: true }; }
+    return null;
+  }
+  function dayMapModel(state, plan) {
+    plan = plan || state.plan;
+    if (!plan || !plan.stops) return { origin: null, stops: [], missing: 0 };
+    var originId = plan.originId || state.settings.originId;
+    var raw = allOrigins(state).filter(function (x) { return x.id === originId; })[0] || {};
+    var op = originPoint(state, originId);
+    var origin = op ? { lat: op.lat, lon: op.lon, label: raw.name && !/^出發點 [AB]/.test(raw.name) ? raw.name : "起點" } : null;
+    var missing = 0;
+    var stops = [];
+    plan.stops.forEach(function (s, i) {
+      var c = findById(state, s.id); if (!c) return;
+      var g = clientGeo(c);
+      var ok = g && g.lat != null && g.lon != null && g.level !== "unknown";
+      if (!ok) missing++;
+      stops.push({ id: c.id, n: i + 1, lat: ok ? +g.lat : null, lon: ok ? +g.lon : null, state: s.state || "pending", type: c.type === "丈量" ? "丈量" : "拜訪",
+        name: c.name || c.code || c.anon || "", arrive: s.arrive || "", stay: +s.stay || 0, phone: c.phone || "", address: c.address || "" });
+    });
+    return { origin: origin, stops: stops, missing: missing, date: plan.date || "" };
+  }
+  // 整日 Google Maps 路線：10 站以內一個按鈕；超過 10 站每段最多 9 站，下一段從上一段最後一站接續
+  function dayRouteLinks(state, plan) {
+    plan = plan || state.plan;
+    if (!plan || !plan.stops) return [];
+    var originId = plan.originId || state.settings.originId;
+    var raw = allOrigins(state).filter(function (x) { return x.id === originId; })[0] || {};
+    var list = [];
+    plan.stops.forEach(function (s, i) { var c = findById(state, s.id); if (c && s.state !== "skipped" && c.address) list.push({ n: i + 1, c: c }); });
+    if (!list.length) return [];
+    var startAddr = raw.address || "";
+    var startPt = originPoint(state, originId);
+    function startToken() { return startAddr ? startAddr : (startPt ? startPt.lat.toFixed(5) + "," + startPt.lon.toFixed(5) : ""); }
+    if (list.length <= 10) {
+      return [{ label: "開 Google Maps 整日路線", url: mapsUrl(startToken(), list.map(function (x) { return x.c.address; })), from: list[0].n, to: list[list.length - 1].n, count: list.length }];
+    }
+    var segs = [], i = 0, prev = null;
+    while (i < list.length) {
+      var chunk = list.slice(i, i + 9);
+      var st = prev ? prev.c.address : startToken();
+      segs.push({ chunk: chunk, url: mapsUrl(st, chunk.map(function (x) { return x.c.address; })) });
+      prev = chunk[chunk.length - 1];
+      i += 9;
+    }
+    return segs.map(function (sg, idx) {
+      var part = segs.length === 2 ? (idx === 0 ? "前段" : "後段") : "第 " + (idx + 1) + " 段";
+      return { label: part + " " + sg.chunk[0].n + "–" + sg.chunk[sg.chunk.length - 1].n + " 站", url: sg.url, from: sg.chunk[0].n, to: sg.chunk[sg.chunk.length - 1].n, count: sg.chunk.length };
+    });
+  }
+
   root.VisitEngine = {
     VERSION: VERSION, STATUS: STATUS, TYPES: TYPES, DEFAULT_STAY: DEFAULT_STAY, STAY_RANGE: STAY_RANGE,
     DISTRICTS: DISTRICTS, ROADS: ROADS, DEFAULT_ORIGINS: DEFAULT_ORIGINS, DEFAULT_TC_ORIGIN_NAME: DEFAULT_TC_ORIGIN_NAME,
@@ -1796,6 +1853,7 @@
     candidates: candidates, planDay: planDay, computeTimes: computeTimes, applyPlan: applyPlan, setStopState: setStopState, setStopStay: setStopStay,
     moveStop: moveStop, reorderStops: reorderStops, removeStop: removeStop, addStop: addStop, reoptimizeToday: reoptimizeToday, rollover: rollover, applyOrder: applyOrder,
     setRoadIndex: setRoadIndex, hasRoadIndex: hasRoadIndex, locateClient: locateClient, refreshPlaces: refreshPlaces, setMobileMode: setMobileMode, mainHouseNo: mainHouseNo,
+    dayMapModel: dayMapModel, dayRouteLinks: dayRouteLinks, originPoint: originPoint,
     mapsUrl: mapsUrl, mapsSingle: mapsSingle, mapsSegments: mapsSegments, mapsSegmentsFor: mapsSegmentsFor, mapsUrlIsClean: mapsUrlIsClean,
     deidentifiedList: deidentifiedList, leakCheck: leakCheck, parseCodes: parseCodes, telHref: telHref, hm: hm
   };
