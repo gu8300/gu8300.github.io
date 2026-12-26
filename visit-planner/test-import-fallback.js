@@ -236,7 +236,146 @@ function recByName(records, name) {
   eq(rr.records[1].address, ADDR_B, "其他列仍走主地址欄");
 })();
 
-// 12) Excel 路徑：同一套 rowsToRecords 也能吃 xlsx
+function importCsv(state, csv) {
+  return E.mergeRecords(state, E.rowsToRecords(E.parseCSV(csv)).records, {});
+}
+function clientByName(state, name) {
+  return state.clients.filter(function (c) { return c.name === name; })[0];
+}
+
+// 12) 同一份資料重複匯入 2 次，新增筆數為 0
+(function () {
+  var state = E.defaultState();
+  var csv = [
+    "姓名,地址,電話",
+    "測試客戶R," + ADDR_A + "," + PHONE_A,
+    "測試客戶S," + ADDR_B + "," + PHONE_B
+  ].join("\n");
+  var first = importCsv(state, csv);
+  eq(first.added, 2, "首次匯入新增 2 筆");
+  eq(state.clients.length, 2, "首次匯入後共 2 筆");
+  var second = importCsv(state, csv);
+  eq(second.added, 0, "同一份資料再匯入新增筆數為 0");
+  eq(state.clients.length, 2, "重複匯入後仍為 2 筆");
+})();
+
+// 13) 第一次缺地址、第二次有地址 → 補齊合併，不新增
+(function () {
+  var state = E.defaultState();
+  importCsv(state, ["姓名,電話", "測試客戶T," + PHONE_A, "測試客戶U," + PHONE_B].join("\n"));
+  eq(state.clients.length, 2, "缺地址首次匯入 2 筆");
+  eq(clientByName(state, "測試客戶T").address, "", "首次 T 無地址");
+  var rep = importCsv(state, ["姓名,電話,地址", "測試客戶T," + PHONE_A + "," + ADDR_A, "測試客戶U," + PHONE_B + "," + ADDR_B].join("\n"));
+  eq(rep.added, 0, "補地址再匯入新增筆數為 0");
+  eq(state.clients.length, 2, "補地址後仍為 2 筆");
+  eq(clientByName(state, "測試客戶T").address, ADDR_A, "T 地址已補齊");
+  eq(clientByName(state, "測試客戶U").address, ADDR_B, "U 地址已補齊");
+})();
+
+// 14) 第一次缺電話、第二次有電話 → 正確合併
+(function () {
+  var state = E.defaultState();
+  importCsv(state, ["姓名,地址", "測試客戶V," + ADDR_A, "測試客戶W," + ADDR_B].join("\n"));
+  eq(state.clients.length, 2, "缺電話首次匯入 2 筆");
+  var rep = importCsv(state, ["姓名,地址,電話", "測試客戶V," + ADDR_A + "," + PHONE_A, "測試客戶W," + ADDR_B + "," + PHONE_B].join("\n"));
+  eq(rep.added, 0, "補電話再匯入新增筆數為 0");
+  eq(state.clients.length, 2, "補電話後仍為 2 筆");
+  eq(clientByName(state, "測試客戶V").phone, PHONE_A, "V 電話已補齊");
+  eq(clientByName(state, "測試客戶W").phone, PHONE_B, "W 電話已補齊");
+})();
+
+// 15) 全形／半形與臺／台地址差異應合併；886 電話亦同
+(function () {
+  var state = E.defaultState();
+  importCsv(state, ["姓名,地址,電話", "測試客戶X,測試臺測試區甲路1號," + PHONE_A].join("\n"));
+  var rep = importCsv(state, ["姓名,地址,電話", "測試客戶Ｘ,測試台測試區甲路１號,886900000001"].join("\n"));
+  eq(rep.added, 0, "全形半形與臺台差異不應新增");
+  eq(state.clients.length, 1, "正規化後仍為 1 筆");
+  eq(E.normPhone("886900000001"), "0900000001", "886 電話轉成 0 開頭");
+  eq(E.normAddr("測試臺測試區甲路１號"), E.normAddr("測試台測試區甲路1號"), "地址正規化後相同");
+})();
+
+// 16) 同名同姓但電話或地址不同，不可誤併
+(function () {
+  var state = E.defaultState();
+  importCsv(state, [
+    "姓名,地址,電話",
+    "測試同名," + ADDR_A + ",0900000011",
+    "測試同名," + ADDR_B + ",0900000012"
+  ].join("\n"));
+  eq(state.clients.length, 2, "同名不同電話地址應維持 2 筆");
+  var rep = importCsv(state, [
+    "姓名,地址,電話",
+    "測試同名," + ADDR_A + ",0900000011",
+    "測試同名," + ADDR_B + ",0900000012"
+  ].join("\n"));
+  eq(rep.added, 0, "同名不同人再匯入不新增");
+  eq(state.clients.length, 2, "同名不同人再匯入仍維持 2 筆");
+})();
+
+// 17) 即使已有代號，姓名+地址且電話不衝突仍應合併
+(function () {
+  var state = E.defaultState();
+  importCsv(state, ["姓名,內部客戶代號,地址,電話", "測試客戶Y,T-Y01," + ADDR_A + "," + PHONE_A].join("\n"));
+  var rep = importCsv(state, ["姓名,地址", "測試客戶Y," + ADDR_A].join("\n"));
+  eq(rep.added, 0, "有代號的舊資料再匯入缺代號列仍應合併");
+  eq(state.clients.length, 1, "代號不衝突的姓名地址合併後仍 1 筆");
+  eq(clientByName(state, "測試客戶Y").code, "T-Y01", "合併後保留原代號");
+  eq(clientByName(state, "測試客戶Y").phone, PHONE_A, "合併後保留原電話");
+})();
+
+// 18) dedupeClients 收斂舊重複資料，保留已完成、備註與路線參照
+(function () {
+  var state = E.defaultState();
+  var keep = E.newClient(state, { name: "測試客戶Z", phone: PHONE_A, address: "", status: "待排", note: "上午可訪" });
+  state.clients.push(keep);
+  var drop = E.newClient(state, { name: "測試客戶Z", phone: PHONE_A, address: ADDR_A, status: "已完成", note: "需帶樣品", lastVisit: "2026-01-02" });
+  state.clients.push(drop);
+  state.plan = {
+    date: "2026-01-02",
+    originId: "ty",
+    stops: [
+      { id: keep.id, anon: keep.anon, stay: 12, state: "pending" },
+      { id: drop.id, anon: drop.anon, stay: 12, state: "done" }
+    ]
+  };
+  state.plans = [{ date: "2026-01-01", stops: [{ anon: drop.anon, state: "done" }, { anon: keep.anon, state: "pending" }] }];
+  var before = state.clients.length;
+  var rep = E.dedupeClients(state);
+  eq(before, 2, "去重前有 2 筆重複客戶");
+  eq(rep.beforeCount, 2, "dedupe 回報 beforeCount");
+  eq(rep.afterCount, 1, "dedupe 後剩 1 筆");
+  eq(rep.mergedCount, 1, "dedupe 合併 1 筆");
+  eq(state.clients.length, 1, "舊重複資料收斂為 1 筆");
+  eq(state.clients[0].status, "已完成", "去重保留已完成狀態");
+  eq(state.clients[0].address, ADDR_A, "去重補齊地址");
+  eq(state.clients[0].lastVisit, "2026-01-02", "去重保留 lastVisit");
+  assert(String(state.clients[0].note).indexOf("上午可訪") >= 0 && String(state.clients[0].note).indexOf("需帶樣品") >= 0, "去重合併備註");
+  eq(state.plan.stops.length, 1, "同一路線重複站點已移除");
+  eq(state.plan.stops[0].id, state.clients[0].id, "今日路線 clientId 指向保留客戶");
+  eq(state.plan.stops[0].state, "done", "合併站點保留已完成進度");
+  eq(state.plans[0].stops.length, 1, "歷史路線重複站點已移除");
+  eq(state.plans[0].stops[0].anon, state.clients[0].anon, "歷史路線 anon 指向保留客戶");
+})();
+
+// 19) 台中出發點顯示名稱為文心威秀，舊預設名稱會遷移
+(function () {
+  var tc = E.defaultState().origins.filter(function (o) { return o.id === "tc"; })[0];
+  eq(tc.name, "文心威秀", "預設台中出發點顯示名稱");
+  eq(tc.address, "", "預設台中出發點不新增地址");
+  var state = E.defaultState();
+  state.origins.filter(function (o) { return o.id === "tc"; })[0].name = "出發點 B（台中）";
+  state.origins.push({ id: "custom1", name: "自訂出發點", address: "", lat: null, lon: null, region: "", builtin: false });
+  assert(E.migrateDefaultOrigins(state), "舊預設台中名稱應被遷移");
+  eq(state.origins.filter(function (o) { return o.id === "tc"; })[0].name, "文心威秀", "載入後台中出發點改為文心威秀");
+  eq(state.origins.filter(function (o) { return o.id === "custom1"; })[0].name, "自訂出發點", "自訂出發點名稱不受影響");
+  var html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+  var sw = fs.readFileSync(path.join(__dirname, "sw.js"), "utf8");
+  assert(html.indexOf("文心威秀") >= 0, "index.html 使用文心威秀作為台中出發點名稱");
+  assert(sw.indexOf("visit-planner-v5") >= 0, "Service Worker 快取版本為 visit-planner-v5");
+})();
+
+// 20) Excel 路徑：同一套 rowsToRecords 也能吃 xlsx
 (function () {
   var xlsx = E.buildXlsx([{
     name: "測試名單",
@@ -270,6 +409,7 @@ function finish() {
   assert(selfText.indexOf(ADDR_A) >= 0 && /測試市測試區/.test(selfText), "測試地址均為虛構測試市");
   var phones = [PHONE_A, PHONE_B, PHONE_C_MOBILE, PHONE_D];
   phones.forEach(function (p) { assert(/^09000000\d\d$/.test(p), "測試電話為虛構號 " + p); });
+  ["0900000011", "0900000012"].forEach(function (p) { assert(/^09000000\d\d$/.test(p), "同名測試電話為虛構號 " + p); });
 })();
 
   console.log("\n結果：" + passed + " 通過，" + failed + " 失敗");

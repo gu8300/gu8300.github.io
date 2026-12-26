@@ -125,15 +125,45 @@
     ["台中", "沙鹿區", "台灣大道", 24.2250, 120.5700],
     ["台中", "烏日區", "中山路", 24.1040, 120.6240], ["台中", "烏日區", "新興路", 24.1060, 120.6300]
   ];
+  var DEFAULT_TC_ORIGIN_NAME = "文心威秀";
   var DEFAULT_ORIGINS = [
     { id: "ty", name: "出發點 A（桃園）", address: "", lat: null, lon: null, region: "桃園", builtin: true },
-    { id: "tc", name: "出發點 B（台中）", address: "", lat: null, lon: null, region: "台中", builtin: true }
+    { id: "tc", name: DEFAULT_TC_ORIGIN_NAME, address: "", lat: null, lon: null, region: "台中", builtin: true }
   ];
   function toHalf(s) {
     return String(s == null ? "" : s).replace(/[\uFF01-\uFF5E]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\u3000/g, " ");
   }
   function norm(s) { return toHalf(s).replace(/臺/g, "台").replace(/\s+/g, " ").trim(); }
   function digits(s) { return toHalf(s).replace(/\D/g, ""); }
+  function normPhone(p) {
+    var d = digits(p);
+    if (d.length > 9 && d.indexOf("886") === 0) d = "0" + d.slice(3);
+    return d;
+  }
+  function normAddr(a) {
+    return toHalf(a).replace(/臺/g, "台").replace(/[\s、，,。]/g, "");
+  }
+  function normName(n) {
+    return toHalf(n).replace(/\s+/g, "");
+  }
+  function isOldDefaultTcOriginName(name) {
+    var n = String(name == null ? "" : name).trim();
+    if (!n) return true;
+    if (n === "台中" || n === "臺中" || n === "出發點 B" || n === "出發點B") return true;
+    return /^出發點\s*B/.test(n);
+  }
+  function migrateDefaultOrigins(state) {
+    if (!state || !Array.isArray(state.origins)) return false;
+    var changed = false;
+    state.origins.forEach(function (o) {
+      if (!o || o.id !== "tc") return;
+      if (isOldDefaultTcOriginName(o.name) && o.name !== DEFAULT_TC_ORIGIN_NAME) {
+        o.name = DEFAULT_TC_ORIGIN_NAME;
+        changed = true;
+      }
+    });
+    return changed;
+  }
 
   function detectRegion(addr) {
     var a = norm(addr);
@@ -627,7 +657,7 @@
     return "";
   }
   function samePhone(a, b) {
-    var da = digits(a), db = digits(b);
+    var da = normPhone(a), db = normPhone(b);
     if (da && db) return da === db;
     return norm(a) === norm(b);
   }
@@ -746,60 +776,291 @@
     return { records: out, mapping: map, headers: headers, headerRow: headerRow };
   }
   function keyCode(c) { return norm(c).toUpperCase().replace(/\s/g, ""); }
-  function keyNP(n, p) { var nn = norm(n).replace(/\s/g, ""); var pp = digits(p); if (pp.length > 9 && pp.indexOf("886") === 0) pp = "0" + pp.slice(3); return nn && pp ? nn + "|" + pp : ""; }
+  function keyNP(n, p) { var nn = normName(n); var pp = normPhone(p); return nn && pp ? nn + "|" + pp : ""; }
+
+  var STATUS_RANK = { "待排": 1, "暫緩／沒案子": 2, "今日已排": 3, "已完成": 4 };
+  function statusRank(s) { return STATUS_RANK[s] || 0; }
+  function filled(v) { return !isBlankCell(v); }
+  function codeConflict(a, b) {
+    var ca = filled(a) ? keyCode(a) : "", cb = filled(b) ? keyCode(b) : "";
+    return !!(ca && cb && ca !== cb);
+  }
+  function phoneConflict(a, b) {
+    var pa = filled(a) ? normPhone(a) : "", pb = filled(b) ? normPhone(b) : "";
+    return !!(pa && pb && pa !== pb);
+  }
+  function addrConflict(a, b) {
+    var aa = filled(a) ? normAddr(a) : "", ab = filled(b) ? normAddr(b) : "";
+    return !!(aa && ab && aa !== ab);
+  }
+  function identityConflict(a, b) {
+    return codeConflict(a.code, b.code) || phoneConflict(a.phone, b.phone) || addrConflict(a.address, b.address);
+  }
+  function namesEqual(a, b) {
+    var na = normName(a), nb = normName(b);
+    return !!(na && nb && na === nb);
+  }
+  function namesCompatibleLoose(a, b) {
+    var na = normName(a), nb = normName(b);
+    if (!na || !nb) return true;
+    if (na === nb) return true;
+    if (na.length >= 2 && nb.length >= 2 && (na.indexOf(nb) >= 0 || nb.indexOf(na) >= 0)) return true;
+    return false;
+  }
+  function namesCompatibleAddr(a, b) {
+    var na = normName(a), nb = normName(b);
+    if (!na || !nb) return true;
+    return na === nb;
+  }
+  function validMatchPhone(p) { return normPhone(p).length >= 8; }
+  function addrHasFeature(a) {
+    var n = normAddr(a);
+    return !!(n && /[路街道巷弄號樓]/.test(n));
+  }
+  function moreCompleteText(a, b, normFn) {
+    var aa = filled(a) ? String(a).trim() : "", bb = filled(b) ? String(b).trim() : "";
+    if (!aa) return bb;
+    if (!bb) return aa;
+    var na = normFn(aa), nb = normFn(bb);
+    if (na === nb) return aa.length >= bb.length ? aa : bb;
+    if (na && nb && (na.indexOf(nb) >= 0 || nb.indexOf(na) >= 0)) return na.length >= nb.length ? aa : bb;
+    return na.length >= nb.length ? aa : bb;
+  }
+  function laterDate(a, b) {
+    var aa = filled(a) ? String(a).trim() : "", bb = filled(b) ? String(b).trim() : "";
+    if (!aa) return bb;
+    if (!bb) return aa;
+    return aa >= bb ? aa : bb;
+  }
+  function mergeClientFields(ex, incoming, opts) {
+    opts = opts || {};
+    var changed = false, keptProgress = 0;
+    var nextName = moreCompleteText(ex.name, incoming.name, normName);
+    if (nextName && nextName !== ex.name) { ex.name = nextName; changed = true; }
+    if (!filled(ex.code) && filled(incoming.code)) { ex.code = norm(incoming.code); changed = true; }
+    else if (filled(ex.code) && filled(incoming.code) && keyCode(ex.code) === keyCode(incoming.code)) {
+      var nextCode = moreCompleteText(ex.code, incoming.code, keyCode);
+      if (nextCode !== ex.code) { ex.code = nextCode; changed = true; }
+    }
+    function mergeAltField(field, normFn, label) {
+      var cur = ex[field], nxt = incoming[field];
+      if (!filled(nxt)) return;
+      if (!filled(cur)) { ex[field] = field === "phone" || field === "address" ? String(nxt).trim() : norm(nxt); changed = true; return; }
+      if (normFn(cur) === normFn(nxt)) {
+        var sameKeep = moreCompleteText(cur, nxt, normFn);
+        if (sameKeep !== cur) { ex[field] = sameKeep; changed = true; }
+        return;
+      }
+      var keep = moreCompleteText(cur, nxt, normFn);
+      var drop = keep === String(cur).trim() || normFn(keep) === normFn(cur) ? nxt : cur;
+      if (keep !== cur) { ex[field] = keep; changed = true; }
+      var noted = appendNote(ex.note, (label ? label + "：" : "") + String(drop).trim());
+      if (noted !== ex.note) { ex.note = noted; changed = true; }
+    }
+    mergeAltField("phone", normPhone, "另一電話");
+    mergeAltField("address", normAddr, "另一地址");
+    var t = incoming.type ? normType(incoming.type) : "";
+    if (t && !ex.type) { ex.type = t; if (!incoming.stay) ex.stay = DEFAULT_STAY[t]; changed = true; }
+    else if (t && t !== ex.type && opts.overwriteType) { ex.type = t; if (!incoming.stay) ex.stay = DEFAULT_STAY[t]; changed = true; }
+    if (incoming.stay && clampStay(ex.type, incoming.stay) !== ex.stay && opts.overwriteStay) { ex.stay = clampStay(ex.type, incoming.stay); changed = true; }
+    if (filled(incoming.note)) {
+      var mergedNote = appendNote(ex.note, incoming.note);
+      if (mergedNote !== ex.note) { ex.note = mergedNote; changed = true; }
+    }
+    var nextVisit = laterDate(ex.lastVisit, incoming.lastVisit);
+    if (nextVisit !== (ex.lastVisit || "")) { ex.lastVisit = nextVisit; changed = true; }
+    var st = incoming.status ? normStatus(incoming.status) : "";
+    if (st && st !== ex.status) {
+      if (opts.overwriteStatus) { ex.status = st; changed = true; }
+      else if (statusRank(st) > statusRank(ex.status)) { ex.status = st; changed = true; }
+      else keptProgress++;
+    }
+    return { changed: changed, keptProgress: keptProgress };
+  }
+  function findStrongMatch(clients, r) {
+    var i, c;
+    if (r.anon) {
+      var wantAnon = String(r.anon).toUpperCase();
+      for (i = 0; i < clients.length; i++) if (clients[i].anon && String(clients[i].anon).toUpperCase() === wantAnon) return clients[i];
+    }
+    if (filled(r.code)) {
+      var wantCode = keyCode(r.code);
+      for (i = 0; i < clients.length; i++) if (filled(clients[i].code) && keyCode(clients[i].code) === wantCode) return clients[i];
+    }
+    var rn = normName(r.name), rp = normPhone(r.phone), ra = normAddr(r.address);
+    if (rn && rp) {
+      for (i = 0; i < clients.length; i++) {
+        c = clients[i];
+        if (normName(c.name) === rn && normPhone(c.phone) === rp && !codeConflict(c.code, r.code)) return c;
+      }
+    }
+    if (rn && ra) {
+      for (i = 0; i < clients.length; i++) {
+        c = clients[i];
+        if (normName(c.name) === rn && filled(c.address) && normAddr(c.address) === ra && !codeConflict(c.code, r.code) && !phoneConflict(c.phone, r.phone)) return c;
+      }
+    }
+    if (validMatchPhone(r.phone)) {
+      for (i = 0; i < clients.length; i++) {
+        c = clients[i];
+        if (validMatchPhone(c.phone) && normPhone(c.phone) === rp && namesCompatibleLoose(c.name, r.name) && !codeConflict(c.code, r.code)) return c;
+      }
+    }
+    if (addrHasFeature(r.address)) {
+      for (i = 0; i < clients.length; i++) {
+        c = clients[i];
+        if (addrHasFeature(c.address) && normAddr(c.address) === ra && namesCompatibleAddr(c.name, r.name) && !codeConflict(c.code, r.code) && !phoneConflict(c.phone, r.phone)) return c;
+      }
+    }
+    return null;
+  }
+  function findFillMatch(clients, r) {
+    var rn = normName(r.name);
+    if (!rn) return null;
+    var sameName = clients.filter(function (c) { return normName(c.name) === rn; });
+    var compatible = sameName.filter(function (c) { return !identityConflict(c, r); });
+    return compatible.length === 1 ? compatible[0] : null;
+  }
+  function findExistingClient(clients, r) {
+    return findStrongMatch(clients, r) || findFillMatch(clients, r);
+  }
+  function completenessScore(c) {
+    return (filled(c.code) ? 4 : 0) + (filled(c.phone) ? 3 : 0) + (filled(c.address) ? 3 : 0) + (filled(c.name) ? 1 : 0) + statusRank(c.status);
+  }
+  function remapClientRefs(state, idMap, anonMap) {
+    function walk(node, skipClients) {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) { node.forEach(function (x) { walk(x, false); }); return; }
+      if (node.id && idMap[node.id]) node.id = idMap[node.id];
+      if (node.clientId && idMap[node.clientId]) node.clientId = idMap[node.clientId];
+      if (node.anon) {
+        var mapped = anonMap[String(node.anon).toUpperCase()];
+        if (mapped) node.anon = mapped;
+      }
+      Object.keys(node).forEach(function (k) {
+        if (skipClients && k === "clients") return;
+        walk(node[k], false);
+      });
+    }
+    walk(state, true);
+  }
+  function dedupeStopList(stops) {
+    if (!Array.isArray(stops)) return stops;
+    var seen = {}, out = [];
+    stops.forEach(function (s) {
+      if (!s) return;
+      var key = s.id || (s.anon ? "anon:" + String(s.anon).toUpperCase() : "");
+      if (!key) { out.push(s); return; }
+      if (seen[key]) {
+        if (s.state === "done") seen[key].state = "done";
+        return;
+      }
+      seen[key] = s;
+      out.push(s);
+    });
+    return out;
+  }
+  function dedupePlanRefs(state) {
+    if (state.plan && Array.isArray(state.plan.stops)) state.plan.stops = dedupeStopList(state.plan.stops);
+    (state.plans || []).forEach(function (p) {
+      if (p && Array.isArray(p.stops)) p.stops = dedupeStopList(p.stops);
+    });
+  }
+  function absorbClient(state, keep, drop, idMap, anonMap) {
+    mergeClientFields(keep, drop, {});
+    if (drop.id && keep.id && drop.id !== keep.id) idMap[drop.id] = keep.id;
+    if (drop.anon && keep.anon && String(drop.anon).toUpperCase() !== String(keep.anon).toUpperCase()) {
+      anonMap[String(drop.anon).toUpperCase()] = keep.anon;
+    }
+    keep.updatedAt = new Date().toISOString();
+  }
+  function dedupeClients(state) {
+    state = state || {};
+    if (!Array.isArray(state.clients)) state.clients = [];
+    var beforeCount = state.clients.length;
+    var mergedCount = 0;
+    var idMap = {}, anonMap = {};
+    var guard = 0;
+    var changed = true;
+    while (changed && guard < 10000) {
+      changed = false;
+      guard++;
+      var i, j, a, b, keep, drop;
+      for (i = 0; i < state.clients.length && !changed; i++) {
+        for (j = i + 1; j < state.clients.length; j++) {
+          a = state.clients[i]; b = state.clients[j];
+          if (findStrongMatch([a], b) || findStrongMatch([b], a)) {
+            keep = completenessScore(a) >= completenessScore(b) ? a : b;
+            drop = keep === a ? b : a;
+            absorbClient(state, keep, drop, idMap, anonMap);
+            state.clients = state.clients.filter(function (c) { return c !== drop; });
+            mergedCount++;
+            changed = true;
+            break;
+          }
+        }
+      }
+      if (changed) continue;
+      var groups = {};
+      state.clients.forEach(function (c) {
+        var n = normName(c.name);
+        if (!n) return;
+        if (!groups[n]) groups[n] = [];
+        groups[n].push(c);
+      });
+      Object.keys(groups).forEach(function (n) {
+        if (changed) return;
+        var group = groups[n].slice().sort(function (x, y) { return completenessScore(y) - completenessScore(x); });
+        if (group.length < 2) return;
+        var clusters = [];
+        group.forEach(function (c) {
+          var matching = clusters.filter(function (cl) { return cl.every(function (m) { return !identityConflict(m, c); }); });
+          if (matching.length === 1) matching[0].push(c);
+          else if (matching.length === 0) clusters.push([c]);
+        });
+        clusters.forEach(function (cl) {
+          if (changed || cl.length < 2) return;
+          keep = cl[0];
+          for (var k = 1; k < cl.length; k++) {
+            drop = cl[k];
+            absorbClient(state, keep, drop, idMap, anonMap);
+            state.clients = state.clients.filter(function (c) { return c !== drop; });
+            mergedCount++;
+            changed = true;
+          }
+        });
+      });
+    }
+    if (mergedCount) {
+      remapClientRefs(state, idMap, anonMap);
+      dedupePlanRefs(state);
+    }
+    ensureAnons(state);
+    return { mergedCount: mergedCount, beforeCount: beforeCount, afterCount: state.clients.length };
+  }
 
   function mergeRecords(state, records, opts) {
     opts = opts || {};
-    var byCode = {}, byNP = {}, byAnon = {};
-    function index() {
-      byCode = {}; byNP = {}; byAnon = {};
-      state.clients.forEach(function (c) {
-        if (c.code) byCode[keyCode(c.code)] = c;
-        var k = keyNP(c.name, c.phone); if (k) byNP[k] = c;
-        if (c.anon) byAnon[c.anon.toUpperCase()] = c;
-      });
-    }
-    index();
     var rep = { added: 0, updated: 0, unchanged: 0, dupInFile: 0, skipped: 0, keptProgress: 0, warnings: [] };
     var seenInFile = {};
     records.forEach(function (r) {
-      var ex = null;
-      if (r.anon && byAnon[String(r.anon).toUpperCase()]) ex = byAnon[String(r.anon).toUpperCase()];
-      if (!ex && r.code && byCode[keyCode(r.code)]) ex = byCode[keyCode(r.code)];
       var knp = keyNP(r.name, r.phone);
-      if (!ex && knp && byNP[knp]) ex = byNP[knp];
-      if (!ex && !r.code && !knp && r.name && r.address) {
-        ex = state.clients.filter(function (c) { return norm(c.name) === norm(r.name) && norm(c.address) === norm(r.address); })[0] || null;
-      }
-      var fkey = r.code ? "c:" + keyCode(r.code) : knp ? "n:" + knp : "a:" + norm(r.name) + "|" + norm(r.address);
+      var fkey = r.anon ? "anon:" + String(r.anon).toUpperCase() : r.code ? "c:" + keyCode(r.code) : knp ? "n:" + knp : "a:" + normName(r.name) + "|" + normAddr(r.address);
       if (seenInFile[fkey]) rep.dupInFile++;
       seenInFile[fkey] = 1;
+      var ex = findExistingClient(state.clients, r);
       if (ex) {
-        var changed = false;
-        ["name", "phone", "code", "address"].forEach(function (f) {
-          var v = norm(r[f]);
-          if (v && v !== ex[f]) { ex[f] = v; changed = true; }
-        });
-        var t = normType(r.type);
-        if (t && t !== ex.type) { ex.type = t; if (!r.stay) ex.stay = DEFAULT_STAY[t]; changed = true; }
-        if (r.stay && clampStay(ex.type, r.stay) !== ex.stay && opts.overwriteStay) { ex.stay = clampStay(ex.type, r.stay); changed = true; }
-        if (r.note && String(r.note).trim() && String(r.note).trim() !== ex.note) { ex.note = String(r.note).trim(); changed = true; }
-        if (r.lastVisit && !ex.lastVisit) { ex.lastVisit = norm(r.lastVisit); changed = true; }
-        var st = r.status ? normStatus(r.status) : "";
-        if (st && st !== ex.status) {
-          if (opts.overwriteStatus || ex.status === "待排") { ex.status = st; changed = true; }
-          else rep.keptProgress++;
-        }
-        if (changed) { rep.updated++; ex.updatedAt = new Date().toISOString(); } else rep.unchanged++;
-        index();
+        var merged = mergeClientFields(ex, r, opts);
+        if (merged.keptProgress) rep.keptProgress += merged.keptProgress;
+        if (merged.changed) { rep.updated++; ex.updatedAt = new Date().toISOString(); } else rep.unchanged++;
       } else {
         if (!r.name && !r.code) { rep.skipped++; rep.warnings.push("第 " + r._row + " 列沒有姓名也沒有代號，已略過"); return; }
         state.clients.push(newClient(state, r));
         rep.added++;
-        index();
       }
     });
     ensureAnons(state);
+    dedupeClients(state);
     return rep;
   }
   function parseCSV(text) {
@@ -1522,12 +1783,13 @@
 
   root.VisitEngine = {
     VERSION: VERSION, STATUS: STATUS, TYPES: TYPES, DEFAULT_STAY: DEFAULT_STAY, STAY_RANGE: STAY_RANGE,
-    DISTRICTS: DISTRICTS, ROADS: ROADS, DEFAULT_ORIGINS: DEFAULT_ORIGINS,
-    norm: norm, digits: digits, geocode: geocode, detectRegion: detectRegion, extractRoad: extractRoad, coarseArea: coarseArea,
+    DISTRICTS: DISTRICTS, ROADS: ROADS, DEFAULT_ORIGINS: DEFAULT_ORIGINS, DEFAULT_TC_ORIGIN_NAME: DEFAULT_TC_ORIGIN_NAME,
+    norm: norm, digits: digits, normPhone: normPhone, normAddr: normAddr, normName: normName, migrateDefaultOrigins: migrateDefaultOrigins,
+    geocode: geocode, detectRegion: detectRegion, extractRoad: extractRoad, coarseArea: coarseArea,
     haversine: haversine, roadKm: roadKm, travelMin: travelMin, nearestNeighbor: nearestNeighbor, twoOpt: twoOpt, optimizeRoute: optimizeRoute, pathKm: pathKm,
     defaultState: defaultState, todayStr: todayStr, addDays: addDays, uid: uid, assignAnon: assignAnon, ensureAnons: ensureAnons, newClient: newClient,
     normType: normType, normStatus: normStatus, clampStay: clampStay, touch: touch,
-    guessMapping: guessMapping, inferMapping: inferMapping, findHeaderRow: findHeaderRow, rowsToRecords: rowsToRecords, mergeRecords: mergeRecords, FIELD_ALIASES: FIELD_ALIASES,
+    guessMapping: guessMapping, inferMapping: inferMapping, findHeaderRow: findHeaderRow, rowsToRecords: rowsToRecords, mergeRecords: mergeRecords, dedupeClients: dedupeClients, FIELD_ALIASES: FIELD_ALIASES,
     parseCSV: parseCSV, readTableFile: readTableFile, readWorkbook: readWorkbook, buildXlsx: buildXlsx, exportXlsx: exportXlsx, exportCSV: exportCSV,
     exportBackup: exportBackup, parseBackup: parseBackup, progressSnapshot: progressSnapshot, mergeProgress: mergeProgress, stripCache: stripCache,
     findById: findById, findByAnon: findByAnon, clientGeo: clientGeo, clientRegion: clientRegion, allOrigins: allOrigins, getOrigin: getOrigin, overview: overview,

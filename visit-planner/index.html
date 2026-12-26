@@ -182,6 +182,7 @@ nav button.on{color:#fff;background:#1a2030}
 "use strict";
 var E = globalThis.VisitEngine;
 var KEY = "visitPlannerPWA.v1";
+var bootDirty = false;
 var state = load();
 var ui = { tab:"today", filter:"全部", q:"", deidScope:"region" };
 var roadReady = null;
@@ -200,6 +201,7 @@ function normalize(s){
   if(!Array.isArray(s.origins) || !s.origins.length) s.origins = blankOrigins();
   // 確保 A／B 兩個出發點存在
   ["ty","tc"].forEach(function(id,i){ if(!s.origins.some(function(o){return o.id===id;})) s.origins.splice(i,0,blankOrigins()[i]); });
+  if(E.migrateDefaultOrigins(s)) bootDirty = true;
   if(!Array.isArray(s.plans)) s.plans=[];
   E.ensureAnons(s);
   return s;
@@ -556,7 +558,7 @@ function renderOriginForms(){
   $("originSave").onclick=function(){
     box.querySelectorAll("input").forEach(function(inp){
       var o=originById(inp.dataset.o); if(!o) return;
-      if(inp.dataset.k==="name") o.name = inp.value.trim() || (o.id==="ty"?"出發點 A（桃園）":"出發點 B（台中）");
+      if(inp.dataset.k==="name") o.name = inp.value.trim() || (o.id==="ty"?"出發點 A（桃園）":"文心威秀");
       else { var a=E.norm(inp.value); if(a!==o.address){ o.address=a; o.lat=null; o.lon=null; } }
     });
     state.origins.forEach(function(o){ if(o.address) locateOrigin(o); else { o.lat=null; o.lon=null; } });
@@ -599,7 +601,11 @@ function render(){
   if(ui.tab==="data"){ renderOriginForms(); $("storeInfo").textContent = "資料只存在這支手機的瀏覽器儲存空間，不會上傳。客戶 " + state.clients.length + " 位" + (state.progressExportedAt ? "・上次匯出進度 " + state.progressExportedAt.slice(0,10) : ""); }
 }
 window.VisitApp = { get state(){ return state; }, setState:function(s){ state=normalize(s); save(); render(); }, render:render, doImport:doImport, originsForExport:originsForExport };
+var bootDedupe = E.dedupeClients(state);
+if(bootDedupe.mergedCount) bootDirty = true;
+if(bootDirty) save();
 render();
+if(bootDedupe.mergedCount) toast("已自動整理並合併 " + bootDedupe.mergedCount + " 筆重複客戶");
 loadRoads();
 if("serviceWorker" in navigator){ window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); }); }
 })();
