@@ -204,6 +204,7 @@
     var regions = region ? [region] : ["桃園", "台中"];
     var exact = null, loose = null;
     regions.forEach(function (r) {
+      if (!DISTRICTS[r]) return;
       Object.keys(DISTRICTS[r]).forEach(function (d) {
         if (a.indexOf(d) >= 0) { if (!exact) exact = { region: r, district: d }; return; }
         var short = d.replace(/區$/, "");
@@ -277,16 +278,19 @@
       for (var k in areas) if (a.indexOf(k) >= 0) { res.lat = areas[k][0]; res.lon = areas[k][1]; res.level = "area"; break; }
     }
     if (res.lat == null && district && region) {
-      var c = DISTRICTS[region][district];
-      res.lat = c[0]; res.lon = c[1]; res.level = "district";
-      if (base) { var h = hashStr(base); res.lat += ((h % 1000) / 1000 - 0.5) * 0.012; res.lon += (((h >>> 10) % 1000) / 1000 - 0.5) * 0.012; res.level = "road-est"; }
+      var distMap = DISTRICTS[region];
+      var c = distMap && distMap[district];
+      if (c && c.length >= 2) {
+        res.lat = c[0]; res.lon = c[1]; res.level = "district";
+        if (base) { var h = hashStr(base); res.lat += ((h % 1000) / 1000 - 0.5) * 0.012; res.lon += (((h >>> 10) % 1000) / 1000 - 0.5) * 0.012; res.level = "road-est"; }
+      }
     }
     if (res.lat == null && region) {
       if (region === "桃園") { res.lat = 24.9937; res.lon = 121.3010; }
       else if (region === "台中") { res.lat = 24.1477; res.lon = 120.6736; }
       else {
         var A2 = adminApi();
-        var cc = A2 && A2.cityCenter(region);
+        var cc = A2 && (A2.cityCenter(region) || A2.cityCenter(region + "市") || A2.cityCenter(region + "縣"));
         if (cc) { res.lat = cc[0]; res.lon = cc[1]; }
       }
       if (res.lat != null) res.level = "region";
@@ -299,7 +303,7 @@
         if (cc2) { res.lat = cc2[0]; res.lon = cc2[1]; res.region = regionKeyFromCity(parsed.city); res.district = parsed.unknownDistrict ? "" : parsed.district; res.level = "region"; }
       }
     }
-    if (res.lat == null) { res.lat = 24.6; res.lon = 120.95; res.level = "unknown"; }
+    if (res.lat == null) { res.level = "unknown"; }
     var hn = houseNo(a);
     if (hn != null && res.level !== "unknown") {
       var off = Math.min(hn, 1200) / 1200 * 0.004;
@@ -311,6 +315,7 @@
   }
 
   function haversine(a, b) {
+    if (!a || !b || a.lat == null || a.lon == null || b.lat == null || b.lon == null) return 25;
     var R = 6371, toRad = Math.PI / 180;
     var dLat = (b.lat - a.lat) * toRad, dLon = (b.lon - a.lon) * toRad;
     var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
@@ -880,19 +885,18 @@
     var na = normName(a), nb = normName(b);
     return !!(na && nb && na === nb);
   }
-  function namesCompatibleLoose(a, b) {
-    var na = normName(a), nb = normName(b);
-    if (!na || !nb) return true;
-    if (na === nb) return true;
-    if (na.length >= 2 && nb.length >= 2 && (na.indexOf(nb) >= 0 || nb.indexOf(na) >= 0)) return true;
-    return false;
-  }
   function namesCompatibleAddr(a, b) {
     var na = normName(a), nb = normName(b);
     if (!na || !nb) return true;
     return na === nb;
   }
-  function validMatchPhone(p) { return normPhone(p).length >= 8; }
+  function validMatchPhone(p) {
+    var d = normPhone(p);
+    return d.length === 9 || d.length === 10;
+  }
+  function sameValidPhone(a, b) {
+    return validMatchPhone(a) && validMatchPhone(b) && normPhone(a) === normPhone(b);
+  }
   function addrHasFeature(a) {
     var n = normAddr(a);
     return !!(n && /[路街道巷弄號樓]/.test(n));
@@ -983,7 +987,7 @@
     if (validMatchPhone(r.phone)) {
       for (i = 0; i < clients.length; i++) {
         c = clients[i];
-        if (validMatchPhone(c.phone) && normPhone(c.phone) === rp && namesCompatibleLoose(c.name, r.name) && !codeConflict(c.code, r.code)) return c;
+        if (sameValidPhone(c.phone, r.phone) && !codeConflict(c.code, r.code)) return c;
       }
     }
     if (addrHasFeature(r.address)) {
@@ -1126,10 +1130,9 @@
       for (i = 0; i < clients.length; i++) if (filled(clients[i].code) && keyCode(clients[i].code) === wantCode) return clients[i];
     }
     if (validMatchPhone(r.phone)) {
-      var rp = normPhone(r.phone);
       for (i = 0; i < clients.length; i++) {
         c = clients[i];
-        if (validMatchPhone(c.phone) && normPhone(c.phone) === rp) return c;
+        if (sameValidPhone(c.phone, r.phone) && !codeConflict(c.code, r.code)) return c;
       }
     }
     var rn = normName(r.name), ra = normAddr(r.address);
@@ -1471,6 +1474,9 @@
     if (!ex && p.code) ex = state.clients.filter(function (c) { return filled(c.code) && keyCode(c.code) === keyCode(p.code); })[0];
     if (!ex) { var k = keyNP(p.name, p.phone); if (k) ex = state.clients.filter(function (c) { return keyNP(c.name, c.phone) === k; })[0]; }
     if (!ex && p.name && p.address) ex = state.clients.filter(function (c) { return normName(c.name) === normName(p.name) && normAddr(c.address) === normAddr(p.address); })[0];
+    if (!ex && validMatchPhone(p.phone)) {
+      ex = state.clients.filter(function (c) { return sameValidPhone(c.phone, p.phone) && !codeConflict(c.code, p.code); })[0];
+    }
     return ex;
   }
   function smartMergeState(state, incomingState) {
@@ -1540,9 +1546,14 @@
   function clientGeo(c) {
     var key = c.address + "|" + (c.note || "") + "|" + (c.place ? c.place.kind + c.place.lat : "") + "|" + (ROAD_INDEX ? "i" : "");
     if (!c._geo || c._geoFor !== key) {
-      var g = geocode(c.address, c.note);
+      var g;
+      try { g = geocode(c.address, c.note); }
+      catch (e) { g = { region: "", district: "", road: "", level: "unknown", lat: null, lon: null, group: "?/?/?" }; }
       var pl = c.place && c.place.for === c.address ? c.place : null;
-      if (!pl && !(MOBILE_MODE && !ROAD_INDEX)) { var r = locateClient(c); pl = { label: r.label, kind: r.kind, lat: r.lat, lon: r.lon, for: c.address }; }
+      if (!pl && !(MOBILE_MODE && !ROAD_INDEX)) {
+        try { var r = locateClient(c); pl = { label: r.label, kind: r.kind, lat: r.lat, lon: r.lon, for: c.address }; }
+        catch (e2) { pl = null; }
+      }
       if (pl && pl.lat != null && pl.lon != null && (pl.kind === "intersection" || pl.kind === "hundred")) {
         g = Object.assign({}, g, { lat: pl.lat, lon: pl.lon, level: pl.kind });
         if (pl.kind === "intersection") g.group = g.group + "@" + pl.label;
@@ -1949,6 +1960,13 @@
 
   // 回傳 { label, kind: intersection|hundred|road, lat, lon }
   function locateClient(c) {
+    try { return locateClientSafe(c); }
+    catch (e) {
+      var addr = c && c.address ? String(c.address) : "";
+      return { label: addr || "地址待確認", kind: "road", lat: null, lon: null, geo: { region: "", district: "", road: "", level: "unknown", lat: null, lon: null } };
+    }
+  }
+  function locateClientSafe(c) {
     var g = geocode(c.address, c.note);
     var district = g.district || "";
     var road = g.road || "";
@@ -1963,9 +1981,9 @@
         rr = rr.replace(/^[\u4e00-\u9fff]{1,3}[縣市]/, "").replace(/^[\u4e00-\u9fff]{1,3}區/, "");
         prefix = outside + rr;
       }
-      else if (g.region) prefix = g.region + "市" + road;
+      else if (g.region) prefix = (/[縣市]$/.test(g.region) ? g.region : g.region + "市") + road;
     }
-    if (!district && !road && prefix.indexOf("區") < 0) prefix = (g.region ? g.region + "市" : "") + "地址待確認";
+    if (!district && !road && prefix.indexOf("區") < 0) prefix = (g.region ? (/[縣市]$/.test(g.region) ? g.region : g.region + "市") : "") + "地址待確認";
     prefix = prefix.replace(/\d+\s*(號|樓|巷|弄|室).*$/, "").replace(/\d/g, "").replace(/[號巷弄]/g, "");
     var hn = mainHouseNo(c.address);
     var res = { label: prefix, kind: "road", lat: g.lat, lon: g.lon, geo: g };
@@ -1996,7 +2014,9 @@
     state.clients.forEach(function (c) {
       if (MOBILE_MODE && c.place && c.place.for === c.address && !ROAD_INDEX) { stat[c.place.kind] = (stat[c.place.kind] || 0) + 1; return; }
       var r = locateClient(c);
-      c.place = { label: r.label, kind: r.kind, lat: +(+r.lat).toFixed(5), lon: +(+r.lon).toFixed(5), for: c.address };
+      var plat = r.lat != null && isFinite(+r.lat) ? +(+r.lat).toFixed(5) : null;
+      var plon = r.lon != null && isFinite(+r.lon) ? +(+r.lon).toFixed(5) : null;
+      c.place = { label: r.label, kind: r.kind, lat: plat, lon: plon, for: c.address };
       stat[r.kind] = (stat[r.kind] || 0) + 1;
     });
     return stat;
@@ -2171,8 +2191,8 @@
         var g = geocode(o.address);
         var c = { address: o.address, note: "" };
         var loc = locateClient(c);
-        o.lat = loc.lat != null ? +(+loc.lat).toFixed(5) : g.lat;
-        o.lon = loc.lon != null ? +(+loc.lon).toFixed(5) : g.lon;
+        o.lat = loc.lat != null && isFinite(+loc.lat) ? +(+loc.lat).toFixed(5) : (g.lat != null && isFinite(+g.lat) ? +g.lat : null);
+        o.lon = loc.lon != null && isFinite(+loc.lon) ? +(+loc.lon).toFixed(5) : (g.lon != null && isFinite(+g.lon) ? +g.lon : null);
         o.region = g.region || o.region;
       }
       applied++;
@@ -2276,6 +2296,7 @@
     parseCSV: parseCSV, readTableFile: readTableFile, readWorkbook: readWorkbook, buildXlsx: buildXlsx, exportXlsx: exportXlsx, exportCSV: exportCSV,
     exportBackup: exportBackup, parseBackup: parseBackup, progressSnapshot: progressSnapshot, mergeProgress: mergeProgress, stripCache: stripCache,
     findById: findById, findByAnon: findByAnon, clientGeo: clientGeo, clientRegion: clientRegion, allOrigins: allOrigins, getOrigin: getOrigin, overview: overview,
+    validMatchPhone: validMatchPhone, sameValidPhone: sameValidPhone,
     candidates: candidates, planDay: planDay, computeTimes: computeTimes, applyPlan: applyPlan, setStopState: setStopState, setStopStay: setStopStay,
     moveStop: moveStop, reorderStops: reorderStops, removeStop: removeStop, addStop: addStop, reoptimizeToday: reoptimizeToday, rollover: rollover, applyOrder: applyOrder,
     setRoadIndex: setRoadIndex, hasRoadIndex: hasRoadIndex, locateClient: locateClient, refreshPlaces: refreshPlaces, setMobileMode: setMobileMode, mainHouseNo: mainHouseNo,

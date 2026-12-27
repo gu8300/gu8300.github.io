@@ -107,6 +107,9 @@ async function runPage(page) {
       c.selectedForRoute = true;
       state.clients.push(c);
     });
+    const extra = E.newClient(state, { name: "合成永和", phone: "0900000099", address: "新北市永和區合成路99號", type: "拜訪" });
+    extra.selectedForRoute = true;
+    state.clients.push(extra);
     VisitApp.setState(state);
     const r = E.planSelected(VisitApp.state, { originId: "ty", date: E.todayStr() });
     E.applyPlan(VisitApp.state, r.plan);
@@ -115,6 +118,17 @@ async function runPage(page) {
   await new Promise((r) => setTimeout(r, 600));
   await page.evaluate(() => { document.querySelector('nav button[data-tab="clients"]').click(); });
   await new Promise((r) => setTimeout(r, 250));
+  const clientUi = await page.evaluate(() => {
+    const html = document.body.innerHTML;
+    return {
+      hasDial: html.indexOf("撥號") >= 0 || html.indexOf("tel:") >= 0,
+      hasYonghe: html.indexOf("新北市永和區") >= 0,
+      listText: (document.getElementById("cliList") || {}).innerText || ""
+    };
+  });
+  assert.ok(!clientUi.hasDial, "畫面不可出現撥號或 tel: 連結");
+  assert.ok(clientUi.hasYonghe, "客戶名單應能顯示新北永和地址");
+  assert.ok(clientUi.listText.indexOf("0900000099") >= 0, "客戶卡片應以純文字顯示電話");
   await page.evaluate(() => { document.querySelector('nav button[data-tab="data"]').click(); });
   await new Promise((r) => setTimeout(r, 250));
   await page.evaluate(() => { document.querySelector('nav button[data-tab="today"]').click(); });
@@ -132,8 +146,10 @@ async function runPage(page) {
     assert.ok(debug.width > 0 && debug.height > 0, "離線地圖容器寬高須大於 0");
   }
   const lats = debug.marks.map((m) => m.lat), lons = debug.marks.map((m) => m.lon);
-  assert.strictEqual(debug.marks.length, 8);
+  assert.strictEqual(debug.marks.length, 9);
   const spanLat = Math.max.apply(null, lats) - Math.min.apply(null, lats);
   const spanLon = Math.max.apply(null, lons) - Math.min.apply(null, lons);
-  assert.ok(spanLat < 0.2 && spanLon < 0.2, "8 站跨距過大，疑似亞洲大圓圈: " + spanLat + "," + spanLon);
+  assert.ok(spanLat < 0.4 && spanLon < 0.4, "站點跨距過大，疑似亞洲大圓圈: " + spanLat + "," + spanLon);
+  const todayUi = await page.evaluate(() => document.body.innerHTML);
+  assert.ok(todayUi.indexOf("撥號") < 0 && todayUi.indexOf("tel:") < 0, "今日路線不可出現撥號");
 }

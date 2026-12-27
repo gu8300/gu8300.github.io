@@ -84,6 +84,87 @@ test("無縣市僅行政區可向其他客戶借用唯一縣市", () => {
   assert.strictEqual(list[1].district, "東區");
 });
 
+test("跨縣市合成地址：定位、篩選、排程與地圖不中斷", () => {
+  const samples = [
+    { address: "新北市永和區合成路1號", city: "新北市", district: "永和區" },
+    { address: "台北市大安區合成路2號", city: "台北市", district: "大安區" },
+    { address: "新竹縣竹北市合成路3號", city: "新竹縣", district: "竹北市" },
+    { address: "高雄市左營區合成路4號", city: "高雄市", district: "左營區" }
+  ];
+  samples.forEach((row) => {
+    const parsed = A.parseAdmin(row.address);
+    assert.strictEqual(parsed.city, row.city);
+    assert.strictEqual(parsed.district, row.district);
+    const g = E.geocode(row.address);
+    assert.ok(g, row.address);
+    assert.strictEqual(g.district, row.district);
+    assert.ok(g.lat != null && g.lon != null, row.address + " 應有縣市約略座標");
+    assert.ok(g.lat > 21 && g.lat < 27 && g.lon > 118 && g.lon < 123, row.address + " 座標應落在台灣範圍");
+    const loc = E.locateClient({ address: row.address, note: "" });
+    assert.ok(loc && loc.label, row.address);
+    assert.ok(String(loc.label).indexOf(row.district) >= 0 || String(loc.label).indexOf("合成路") >= 0);
+  });
+  const unknown = E.geocode("只有路名合成路");
+  assert.ok(unknown);
+  const locUnknown = E.locateClient({ address: "只有路名合成路", note: "" });
+  assert.ok(locUnknown);
+
+  const s = synthState();
+  samples.forEach((row, i) => {
+    const c = addClient(s, { name: "跨縣合成" + (i + 1), address: row.address, type: "拜訪" });
+    c.selectedForRoute = true;
+  });
+  const admins = E.clientAdminList(s);
+  assert.strictEqual(admins[0].city, "新北市");
+  assert.strictEqual(admins[1].city, "台北市");
+  E.refreshPlaces(s);
+  s.clients.forEach((c) => {
+    assert.ok(c.place);
+    const geo = E.clientGeo(c);
+    assert.ok(geo);
+  });
+  const r = E.planSelected(s, { originId: "ty", date: "2026-04-01" });
+  E.applyPlan(s, r.plan);
+  assert.strictEqual(s.plan.stops.length, 4);
+  const model = E.dayMapModel(s, s.plan);
+  assert.strictEqual(model.stops.length, 4);
+  model.stops.forEach((st) => {
+    if (st.lat != null) assert.ok(st.lat > 21 && st.lat < 27);
+  });
+});
+
+test("同電話不同姓名：備份智慧合併與 Excel 追加視為同一客戶", () => {
+  const local = synthState();
+  const incoming = synthState();
+  const a = addClient(local, { name: "合成王小明", phone: "0900-000-011", address: "桃園市桃園區合成路11號", type: "拜訪" });
+  a.updatedAt = "2026-04-01T00:00:00.000Z";
+  E.addVisitHistory(a, "拜訪", "2026-04-01T09:00:00.000Z");
+  const b = addClient(incoming, { name: "合成王小銘", phone: "0900000011", address: "新北市永和區合成路11號", type: "拜訪" });
+  b.updatedAt = "2026-04-12T00:00:00.000Z";
+  E.addVisitHistory(b, "丈量", "2026-04-12T10:00:00.000Z");
+  E.addOrder(b, { date: "2026-04-12", item: "合成窗", amount: 500 });
+  E.smartMergeState(local, incoming);
+  assert.strictEqual(local.clients.length, 1);
+  assert.strictEqual(local.clients[0].name, "合成王小銘");
+  assert.ok(local.clients[0].visitHistory.some((v) => v.type === "拜訪"));
+  assert.ok(local.clients[0].visitHistory.some((v) => v.type === "丈量"));
+  assert.strictEqual(local.clients[0].orders.length, 1);
+
+  const sheet = synthState();
+  addClient(sheet, { name: "合成林美華", phone: "0900000012", address: "新北市永和區合成路12號" });
+  const excel = E.mergeRecords(sheet, [{ name: "合成林美花", phone: "0900 000 012", address: "新北市永和區合成路12號" }], { appendSafe: true });
+  assert.strictEqual(excel.added, 0);
+  assert.strictEqual(sheet.clients.length, 1);
+
+  const blank = synthState();
+  addClient(blank, { name: "合成空號甲", phone: "", address: "台北市大安區合成一路" });
+  const blankRep = E.mergeRecords(blank, [{ name: "合成空號乙", phone: "", address: "台北市大安區合成二路" }], { appendSafe: true });
+  assert.strictEqual(blankRep.added, 1);
+  assert.strictEqual(blank.clients.length, 2);
+  assert.strictEqual(E.validMatchPhone(""), false);
+  assert.strictEqual(E.sameValidPhone("0900-000-011", "0900000011"), true);
+});
+
 test("新時間標準：拜訪 25／10–40、丈量 75／60–90", () => {
   assert.strictEqual(E.DEFAULT_STAY["拜訪"], 25);
   assert.strictEqual(E.DEFAULT_STAY["丈量"], 75);
