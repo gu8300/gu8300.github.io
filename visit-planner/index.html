@@ -134,6 +134,33 @@ nav button.on{color:#fff;background:#1a2030}
 .dm-pick .nm2{font-size:18px;font-weight:700;margin-left:auto;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stop.picked{border-color:rgba(240,169,59,.7);box-shadow:0 0 0 1px rgba(240,169,59,.35)}
 .hidden{display:none!important}
+.chk{width:28px;height:28px;flex:none;accent-color:var(--blue)}
+.cli2{padding:12px 14px}
+.cli2 .toprow{display:flex;align-items:flex-start;gap:10px}
+.cli2 .nm{font-size:17px;font-weight:700}
+.cli2 .ad{font-size:13px;color:var(--sub);margin-top:3px;word-break:break-all}
+.cli2 .acts2{display:flex;gap:8px;margin-top:10px;align-items:center}
+.cli2 .acts2 .seg{flex:1}
+.cli2 .acts2 .seg button{min-height:40px;font-size:13px}
+.stage{font-size:12px;border-radius:999px;padding:3px 8px;border:1px solid rgba(47,191,113,.35);color:#8fe0b0}
+.fab{position:fixed;left:10px;right:10px;bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 8px);z-index:25;background:#171b26;border:1px solid var(--line);border-radius:16px;padding:10px;display:flex;gap:8px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.fab .info{flex:1;font-size:13px;color:var(--sub);line-height:1.4}
+.fab .info b{color:var(--tx)}
+.fab button{min-height:46px;font-weight:700}
+body.clients-on{padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 92px)}
+.chips2{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px;padding-bottom:2px}
+.chips2 button{min-height:40px;border-radius:999px;font-size:14px;padding:0 14px;color:var(--sub)}
+.chips2 button.on{background:#26314a;color:#fff;border-color:rgba(76,141,255,.5)}
+.planacts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.hist{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:#0f1117}
+.hist .hrow{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.hist .hrow:last-child{border-bottom:0}
+.amt{font-variant-numeric:tabular-nums}
+.snapitem{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.snapitem:last-child{border-bottom:0}
+.morebox{margin-top:10px}
+.morebox>summary{font-weight:700}
+details.card>summary{min-height:48px}
 </style>
 </head>
 <body>
@@ -144,12 +171,21 @@ nav button.on{color:#fff;background:#1a2030}
 
 <main id="tab-today">
   <div class="card">
-    <div class="toolbar">
-      <div class="seg" id="originSeg"></div>
-      <div class="limit"><button id="limMinus" aria-label="減少每日上限">−</button><b id="limVal">8 家</b><button id="limPlus" aria-label="增加每日上限">＋</button></div>
-    </div>
-    <button class="primary big" id="planBtn">一鍵排今日路線</button>
+    <div class="seg" id="originSeg" style="margin-bottom:8px"></div>
+    <button class="primary big" id="planBtn">一鍵排最順路線</button>
     <div class="hint" id="originHint" style="margin-top:8px"></div>
+    <details class="morebox" id="todayMore">
+      <summary>更多設定 ▾</summary>
+      <div class="toolbar" style="margin-top:8px">
+        <div class="limit"><button id="limMinus" aria-label="減少每日上限">−</button><b id="limVal">8 家</b><button id="limPlus" aria-label="增加每日上限">＋</button></div>
+      </div>
+      <div class="planacts">
+        <button id="autoPickBtn">自動挑幾家</button>
+        <button id="replanBtn">重排還沒跑的站</button>
+      </div>
+      <button class="big" id="pickMoreBtn" style="width:100%;margin-top:8px">＋ 補挑客戶</button>
+      <div class="hint" id="lockHint" style="margin-top:8px">已完成的站會留著，只重排還沒跑的。</div>
+    </details>
   </div>
   <div class="sum" id="planSum"></div>
   <section class="card hidden" id="dayMapCard" aria-label="當日地圖">
@@ -169,51 +205,68 @@ nav button.on{color:#fff;background:#1a2030}
 
 <main id="tab-clients" class="hidden">
   <input class="search" id="q" type="search" placeholder="搜尋姓名／地址／區名／電話" autocomplete="off">
-  <div class="chips" id="chips"></div>
+  <div class="chips2" id="cityChips"></div>
+  <div class="chips2" id="distChips"></div>
   <button class="big" id="addBtn" style="width:100%;margin-bottom:10px">＋ 新增客戶</button>
   <div class="sum" id="cliSum"></div>
   <div id="cliList"></div>
 </main>
+<div class="fab hidden" id="selBar">
+  <div class="info" id="selInfo">已選 0 家</div>
+  <button class="primary" id="selPlanBtn">一鍵排最順路線</button>
+</div>
 
 <main id="tab-data" class="hidden">
   <div class="card">
-    <div class="bigcard" style="padding:0;border:0;background:none;min-height:0"><div class="ic">①</div><div><div class="t">匯入客戶 Excel / CSV</div><div class="d">在手機本機解析 .xlsx、.csv，自動對應欄位；依客戶代號或姓名＋電話去重，重匯不會洗掉已完成進度。</div></div></div>
-    <div class="stack"><button id="importBtn">選擇 Excel / CSV 檔</button></div>
-    <input type="file" id="importFile" class="hidden" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" multiple>
+    <div class="t" style="font-size:17px;font-weight:700">匯入名單或備份檔</div>
+    <p class="hint">選 Excel、CSV 或備份檔都可以。舊客戶你改過的資料會留著，只補空白欄。</p>
+    <div class="stack"><button class="primary" id="importBtn">匯入名單或備份檔</button></div>
+    <input type="file" id="importFile" class="hidden" accept=".xlsx,.csv,.txt,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,application/json" multiple>
     <div class="msg" id="importMsg"></div>
     <div id="mapBox" class="hidden"></div>
   </div>
 
   <div class="card">
-    <div class="bigcard" style="padding:0;border:0;background:none;min-height:0"><div class="ic">②</div><div><div class="t">匯出／匯入本週進度 JSON</div><div class="d">每週把進度 AirDrop 回 Mac 統合；也可直接匯入 Mac 18080 匯出的備份或進度 JSON。</div></div></div>
-    <div class="stack">
-      <button class="primary" id="expProg">匯出本週進度 JSON</button>
-      <button id="impJson">匯入 JSON（備份或進度）</button>
-      <div class="grid2"><button id="expCsv">匯出 CSV</button><button id="expXlsx">匯出 Excel</button></div>
-      <button id="expBackup">匯出完整備份 JSON</button>
-    </div>
-    <input type="file" id="jsonFile" class="hidden" accept=".json,application/json">
+    <div class="t" style="font-size:17px;font-weight:700">匯出備份檔</div>
+    <p class="hint">傳回電腦或換手機用。</p>
+    <div class="stack"><button id="expBackup">匯出備份檔</button></div>
     <div class="msg" id="jsonMsg"></div>
   </div>
 
-  <div class="card">
-    <div class="bigcard" style="padding:0;border:0;background:none;min-height:0"><div class="ic">③</div><div><div class="t">設定出發點（只存手機本機）</div><div class="d">設定 2 組常用出發點。輸入路名或區名即可自動定位，資料只存在這支手機。</div></div></div>
-    <div id="originForms"></div>
-  </div>
+  <details class="card morebox">
+    <summary>更多設定 ▾</summary>
+    <div class="stack" style="margin-top:10px">
+      <button id="expProg">匯出本週進度</button>
+      <div class="grid2"><button id="expCsv">匯出 CSV</button><button id="expXlsx">匯出 Excel</button></div>
+      <button id="impJsonOverwrite">用備份檔完整取代目前資料</button>
+    </div>
+    <input type="file" id="jsonFile" class="hidden" accept=".json,application/json">
 
-  <div class="card">
-    <details>
-      <summary>去識別化給免費 AI 重排 ▾</summary>
-      <p class="hint">只輸出隨機代號＋區名／路名／交叉口或百號段，不含姓名、電話、真實代號與門牌樓層。</p>
+    <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--line)">
+      <b>設定出發點</b>
+      <p class="hint">兩組常用出發點，只存在這支手機。輸入路名或區名即可。</p>
+      <div id="originForms"></div>
+    </div>
+
+    <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--line)">
+      <b>復原到先前版本</b>
+      <p class="hint">匯入、清空或復原之前，會自動留下最近幾次紀錄，方便反悔。</p>
+      <div id="snapList"></div>
+      <div class="stack"><button id="clearBtn">清空本機資料</button></div>
+    </div>
+
+    <details style="margin-top:14px">
+      <summary>請助手幫忙重排路線 ▾</summary>
+      <p class="hint">只複製代號和大概區域，不含姓名、電話與門牌。</p>
       <div class="seg" id="deidScope"><button data-s="today">今日路線</button><button data-s="region" class="on">目前出發點區域</button></div>
-      <div class="stack"><button id="deidCopy">一鍵複製去識別清單</button></div>
+      <div class="stack"><button id="deidCopy">複製去識別清單</button></div>
       <textarea id="deidText" readonly class="hidden" style="margin-top:8px"></textarea>
-      <label class="f">貼回 AI 排好的代號順序</label>
+      <label class="f">貼回排好的代號順序</label>
       <textarea id="deidPaste" placeholder="例如：C012 → C045 → C003"></textarea>
-      <div class="stack"><button id="deidApply">貼回還原成今日路線</button></div>
+      <div class="stack"><button id="deidApply">套用成今日路線</button></div>
       <div class="msg" id="deidMsg"></div>
     </details>
-  </div>
+  </details>
   <p class="hint" id="storeInfo"></p>
 </main>
 
@@ -225,6 +278,7 @@ nav button.on{color:#fff;background:#1a2030}
 <div id="toast"></div>
 <div id="modal"></div>
 
+<script src="admin.js"></script>
 <script src="engine.js"></script>
 <script src="vendor/leaflet.js"></script>
 <script src="map.js"></script>
@@ -235,7 +289,7 @@ var E = globalThis.VisitEngine;
 var KEY = "visitPlannerPWA.v1";
 var bootDirty = false;
 var state = load();
-var ui = { tab:"today", filter:"全部", q:"", deidScope:"region" };
+var ui = { tab:"today", filter:"全部", q:"", deidScope:"region", city:"全部縣市", dist:"全部行政區", jsonMode:"smart", histOpen:false };
 var roadReady = null;
 
 function $(id){ return document.getElementById(id); }
@@ -255,6 +309,7 @@ function normalize(s){
   if(E.migrateDefaultOrigins(s)) bootDirty = true;
   if(!Array.isArray(s.plans)) s.plans=[];
   E.ensureAnons(s);
+  E.migrateState(s);
   return s;
 }
 function load(){
@@ -304,7 +359,9 @@ document.querySelectorAll("nav button").forEach(function(b){
     ui.tab = b.dataset.tab;
     document.querySelectorAll("nav button").forEach(function(x){ x.classList.toggle("on", x===b); });
     ["today","clients","data"].forEach(function(t){ $("tab-"+t).classList.toggle("hidden", t!==ui.tab); });
+    document.body.classList.toggle("clients-on", ui.tab==="clients");
     window.scrollTo(0,0); render();
+    if(ui.tab==="today" && dayMap) setTimeout(function(){ dayMap.onVisible(); }, 30);
   };
 });
 
@@ -316,33 +373,61 @@ function renderOrigins(){
   seg.querySelectorAll("button").forEach(function(b){ b.onclick=function(){ state.settings.originId=b.dataset.id; save(); render(); }; });
   var o = originById(state.settings.originId);
   var oName = o && o.name && !/^出發點 [AB]/.test(o.name) ? o.name : (o ? o.address : "");
-  $("originHint").innerHTML = originReady(o) ? "從「"+esc(oName || originLabel(o,0))+"」出發" : '<span class="warn-t">尚未設定這個出發點，請到「匯入與備份 → ③ 設定出發點」填寫，或匯入 Mac 備份自動帶入。</span>';
+  $("originHint").innerHTML = originReady(o) ? "從「"+esc(oName || originLabel(o,0))+"」出發" : '<span class="warn-t">還沒設定出發點。請到「匯入與備份 → 更多設定」填寫，或匯入含出發點的名單。</span>';
   $("limVal").textContent = (state.settings.targetMax||8) + " 家";
 }
 $("limMinus").onclick=function(){ setLimit(-1); };
 $("limPlus").onclick=function(){ setLimit(1); };
 function setLimit(d){ var n=Math.max(1,Math.min(20,(+state.settings.targetMax||8)+d)); state.settings.targetMax=n; state.settings.targetMin=Math.min(n, Math.max(1,n-1)); save(); render(); }
 
-$("planBtn").onclick=function(){
-  if(!state.clients.length){ toast("請先到「匯入與備份」匯入客戶名單"); return; }
+function ensureOriginReady(){
+  if(!state.clients.length){ toast("請先到「匯入與備份」匯入客戶名單"); return null; }
   var o = originById(state.settings.originId);
-  if(!originReady(o)){ toast("請先設定出發點"); ui.tab; return; }
+  if(!originReady(o)){ toast("請先設定出發點"); return null; }
   if(o.lat==null) locateOrigin(o);
-  var go = function(){
+  return o;
+}
+function planFromSelection(){
+  var o = ensureOriginReady(); if(!o) return;
+  var sel = E.selectedClients(state);
+  if(!sel.length){ toast("請先到客戶名單勾選要跑的客戶"); ui.tab="clients"; document.querySelector('nav button[data-tab="clients"]').click(); return; }
+  loadRoads().then(function(){
+    var r = E.planSelected(state, { originId:o.id, date:E.todayStr(), keepDone:true });
+    E.applyPlan(state, r.plan);
+    save(); render();
+    toast(r.plan.stops.length ? "已依勾選排出 " + r.plan.stops.length + " 家最順路線" : "勾選的客戶目前無法排入路線");
+  });
+}
+$("planBtn").onclick=planFromSelection;
+$("selPlanBtn").onclick=planFromSelection;
+$("autoPickBtn").onclick=function(){
+  var o = ensureOriginReady(); if(!o) return;
+  loadRoads().then(function(){
     var plan = state.plan;
     var hasDone = plan && plan.stops.some(function(s){ return s.state==="done"; });
-    if(plan && plan.stops.length && !hasDone && !confirm("重新排今天的路線？目前的順序會被取代。")) return;
     var r = E.planDay(state, { originId:o.id, date:E.todayStr() });
     if(hasDone){
       var done = plan.stops.filter(function(s){ return s.state==="done"; });
       var ids = done.map(function(s){return s.id;});
       r.plan.stops = done.concat(r.plan.stops.filter(function(s){ return ids.indexOf(s.id)<0; }));
     }
+    r.plan.stops.forEach(function(s){ var c=E.findById(state,s.id); if(c) c.selectedForRoute=true; });
     E.applyPlan(state, r.plan);
     save(); render();
-    toast(r.plan.stops.length ? "已排好 " + r.plan.stops.length + " 家" : "這個區域目前沒有待排客戶");
-  };
-  loadRoads().then(go);
+    toast(r.plan.stops.length ? "已自動挑出 " + r.plan.stops.length + " 家" : "這個區域目前沒有待排客戶");
+  });
+};
+$("replanBtn").onclick=function(){
+  if(!state.plan){ toast("今天還沒有路線"); return; }
+  loadRoads().then(function(){
+    E.replanRemaining(state);
+    save(); render();
+    toast("已重排還沒跑的站，已完成的站維持鎖定");
+  });
+};
+$("pickMoreBtn").onclick=function(){
+  document.querySelector('nav button[data-tab="clients"]').click();
+  toast("已保留目前勾選，可再補挑客戶");
 };
 
 function placeOf(c){
@@ -359,13 +444,13 @@ function renderToday(){
   if(!state.clients.length){
     $("planSum").innerHTML="";
     hideDayMap();
-    box.innerHTML = '<div class="card empty">還沒有客戶名單<br>到下方「匯入與備份」→ ① 匯入客戶 Excel / CSV</div>';
+    box.innerHTML = '<div class="card empty">還沒有客戶名單<br>到下方「匯入與備份」按「匯入名單或備份檔」</div>';
     $("endBtn").classList.add("hidden"); return;
   }
   if(!plan || !plan.stops.length){
     $("planSum").innerHTML="";
     hideDayMap();
-    box.innerHTML = '<div class="card empty">今天還沒排路線<br>按上方「一鍵排今日路線」</div>';
+    box.innerHTML = '<div class="card empty">今天還沒排路線<br>先到客戶名單勾選，再按「一鍵排最順路線」</div>';
     $("endBtn").classList.toggle("hidden", !plan); return;
   }
   $("endBtn").classList.remove("hidden");
@@ -389,7 +474,7 @@ function renderToday(){
       + (c.address ? '<a class="btn" target="_blank" rel="noopener" href="'+esc(E.mapsSingle(c.address))+'">導航</a>' : '<button disabled>導航</button>')
       + (tel ? '<a class="btn" href="'+esc(tel)+'">撥號</a>' : '<button disabled>撥號</button>')
       + '<button class="ok" data-act="done">'+(s.state==="done"?"↩ 復原":"完成")+'</button>'
-      + '<button class="later" data-act="later">'+(s.state==="skipped"?"↩ 排回":"改明天")+'</button>'
+      + (s.state==="done" ? '<button disabled>已鎖定</button>' : '<button class="later" data-act="postpone">今日改期／移出</button>')
       + '</div></div>';
   }).join("");
   box.querySelectorAll(".stop").forEach(function(el){
@@ -406,8 +491,8 @@ function renderToday(){
         var s = state.plan.stops.filter(function(x){return x.id===id;})[0]; if(!s) return;
         var a = b.dataset.act;
         if(a==="done") E.setStopState(state, id, s.state==="done" ? "pending" : "done");
-        else if(a==="later") E.setStopState(state, id, s.state==="skipped" ? "pending" : "skipped");
-        else if(a==="stay-" || a==="stay+"){ var step = (E.findById(state,id)||{}).type==="丈量" ? 5 : 1; E.setStopStay(state, id, (+s.stay||12) + (a==="stay+"?step:-step)); }
+        else if(a==="postpone"){ E.postponeStop(state, id); toast("已移出今日清單，可重排剩餘或補挑客戶"); }
+        else if(a==="stay-" || a==="stay+"){ E.setStopStay(state, id, (+s.stay||25) + (a==="stay+"?5:-5)); }
         save(); render();
       };
     });
@@ -425,96 +510,159 @@ $("endBtn").onclick=function(){
 };
 
 // ---------- 客戶名單 ----------
-var FILTERS = ["全部","待排","已完成","暫緩"];
-function statusGroup(c){
-  if(c.status==="已完成") return "已完成";
-  if(c.status==="暫緩／沒案子") return "暫緩";
-  return "待排";
+function adminOfList(){ return E.clientAdminList(state); }
+function clientTitle(c){ return (c.name||c.code||c.anon||"") + (c.company ? "／"+c.company : ""); }
+function selectedSummary(){
+  var sel = E.selectedClients(state);
+  var m = sel.filter(function(c){return c.type==="丈量";}).length;
+  var v = sel.length - m;
+  return { n:sel.length, m:m, v:v, text:"已選 "+sel.length+" 家（丈量 "+m+"・拜訪 "+v+"）" };
+}
+function renderSelBar(){
+  var bar=$("selBar"); if(!bar) return;
+  var show = ui.tab==="clients";
+  bar.classList.toggle("hidden", !show);
+  $("selInfo").innerHTML = "<b>"+esc(selectedSummary().text)+"</b>";
 }
 function renderClients(){
-  $("chips").innerHTML = FILTERS.map(function(f){ return '<button data-f="'+f+'" class="'+(ui.filter===f?"on":"")+'">'+f+'</button>'; }).join("");
-  $("chips").querySelectorAll("button").forEach(function(b){ b.onclick=function(){ ui.filter=b.dataset.f; render(); }; });
+  var admins = adminOfList();
+  var cityCount = {}, distCount = {};
+  admins.forEach(function(a,i){
+    cityCount[a.city] = (cityCount[a.city]||0)+1;
+    var key = (ui.city==="全部縣市" && VisitAdmin.isAmbiguousDistrict(a.district) && a.city!=="未知縣市") ? (a.district+"・"+a.city) : a.district;
+    if(ui.city==="全部縣市" || a.city===ui.city) distCount[key]=(distCount[key]||0)+1;
+  });
+  var cities = Object.keys(cityCount).sort(function(a,b){ return cityCount[b]-cityCount[a] || (a<b?-1:1); });
+  $("cityChips").innerHTML = '<button data-c="全部縣市" class="'+(ui.city==="全部縣市"?"on":"")+'">全部縣市 ('+state.clients.length+')</button>'
+    + cities.map(function(c){ return '<button data-c="'+esc(c)+'" class="'+(ui.city===c?"on":"")+'">'+esc(c)+' ('+cityCount[c]+')</button>'; }).join("");
+  $("cityChips").querySelectorAll("button").forEach(function(b){ b.onclick=function(){ ui.city=b.dataset.c; ui.dist="全部行政區"; renderClients(); }; });
+  var dists = Object.keys(distCount).sort(function(a,b){ return distCount[b]-distCount[a] || (a<b?-1:1); });
+  $("distChips").innerHTML = '<button data-d="全部行政區" class="'+(ui.dist==="全部行政區"?"on":"")+'">全部行政區</button>'
+    + dists.map(function(d){ return '<button data-d="'+esc(d)+'" class="'+(ui.dist===d?"on":"")+'">'+esc(d)+' ('+distCount[d]+')</button>'; }).join("");
+  $("distChips").querySelectorAll("button").forEach(function(b){ b.onclick=function(){ ui.dist=b.dataset.d; renderClients(); }; });
   var q = E.norm(ui.q).toLowerCase(), qd = E.digits(ui.q);
-  var list = state.clients.filter(function(c){
-    if(ui.filter!=="全部" && statusGroup(c)!==ui.filter) return false;
+  var list = state.clients.filter(function(c,i){
+    var a = admins[i];
+    if(ui.city!=="全部縣市" && a.city!==ui.city) return false;
+    var dlab = (ui.city==="全部縣市" && VisitAdmin.isAmbiguousDistrict(a.district) && a.city!=="未知縣市") ? (a.district+"・"+a.city) : a.district;
+    if(ui.dist!=="全部行政區" && dlab!==ui.dist && a.district!==ui.dist) return false;
     if(!q) return true;
-    var hay = [c.name,c.address,c.code,placeOf(c),(E.clientGeo(c).district||"")].join(" ").toLowerCase();
+    var hay = [c.name,c.company,c.address,c.code,placeOf(c),a.city,a.district].join(" ").toLowerCase();
     if(hay.indexOf(q)>=0) return true;
     return qd.length>=3 && E.digits(c.phone).indexOf(qd)>=0;
   });
-  var ov = E.overview(state);
-  $("cliSum").innerHTML = '<span>顯示 <b>'+list.length+'</b> / '+ov.total+' 位</span><span>待排 '+(ov.pending+ov.today)+'・完成 '+ov.done+'・暫緩 '+ov.paused+'</span>';
+  var filtered = ui.city!=="全部縣市" || ui.dist!=="全部行政區" || !!q;
+  $("cliSum").innerHTML = filtered
+    ? '<span>已篩選 <b>'+list.length+'</b> 筆</span><button id="clearFilter" style="min-height:36px">清除</button>'
+    : '<span>共 <b>'+state.clients.length+'</b> 筆</span><span></span>';
+  if($("clearFilter")) $("clearFilter").onclick=function(){ ui.city="全部縣市"; ui.dist="全部行政區"; ui.q=""; $("q").value=""; renderClients(); };
   $("cliList").innerHTML = list.length ? list.map(function(c){
-    var g = statusGroup(c);
-    var pc = g==="已完成"?"done":g==="暫緩"?"pause":(c.status==="今日已排"?"today":"");
-    return '<div class="card cli" data-id="'+esc(c.id)+'"><div class="grow"><div class="nm">'+esc(c.name||c.code||c.anon)+' <span class="tag '+(c.type==="丈量"?"m":"v")+'" style="font-weight:400">'+esc(c.type)+' '+(+c.stay||0)+'分</span></div><div class="ad">'+esc(c.address||"（無地址）")+'</div></div><span class="pill '+pc+'">'+esc(c.status==="今日已排"?"今日已排":g)+'</span></div>';
+    E.ensureClientShape(c);
+    return '<div class="card cli2" data-id="'+esc(c.id)+'"><div class="toprow"><input class="chk" type="checkbox" data-sel="'+esc(c.id)+'" '+(c.selectedForRoute?"checked":"")+' aria-label="勾選加入今日待跑"><div class="grow"><div class="nm">'+esc(clientTitle(c))+(c.stage?' <span class="stage">'+esc(c.stage)+'</span>':"")+'</div><div class="ad">'+esc(c.address||"（無地址）")+'</div></div></div>'
+      + '<div class="acts2"><div class="seg" data-typebox="'+esc(c.id)+'"><button data-t="拜訪" class="'+(c.type!=="丈量"?"on":"")+'">拜訪 25分</button><button data-t="丈量" class="'+(c.type==="丈量"?"on":"")+'">丈量 75分</button></div><button data-edit="'+esc(c.id)+'">編輯資料</button></div></div>';
   }).join("") : '<div class="card empty">'+(state.clients.length?"沒有符合的客戶":"還沒有客戶名單")+'</div>';
-  $("cliList").querySelectorAll(".cli").forEach(function(el){ el.onclick=function(){ openClient(el.dataset.id); }; });
+  $("cliList").querySelectorAll("[data-sel]").forEach(function(el){
+    el.onchange=function(){ var c=E.findById(state, el.dataset.sel); if(!c) return; c.selectedForRoute=el.checked; E.touch(c); save(); renderSelBar(); };
+  });
+  $("cliList").querySelectorAll("[data-typebox]").forEach(function(box){
+    box.querySelectorAll("button").forEach(function(b){
+      b.onclick=function(){ var c=E.findById(state, box.dataset.typebox); if(!c) return; E.setClientType(c, b.dataset.t); save(); renderClients(); renderSelBar(); };
+    });
+  });
+  $("cliList").querySelectorAll("[data-edit]").forEach(function(b){ b.onclick=function(){ openClient(b.dataset.edit); }; });
+  renderSelBar();
 }
 $("q").oninput=function(){ ui.q=this.value; renderClients(); };
 $("addBtn").onclick=function(){ openClient(null); };
 
+function fmtAmt(n){ n=Math.round(+n||0); return "$"+String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+function fmtAt(at){ return String(at||"").replace("T"," ").slice(0,16); }
 function openClient(id){
   var c = id ? E.findById(state, id) : null;
   var isNew = !c;
-  var v = c || { name:"", phone:"", address:"", type:"拜訪", stay:12, status:"待排", note:"", code:"" };
+  if(c) E.ensureClientShape(c);
+  var v = c || { name:"", company:"", phone:"", address:"", type:"拜訪", stay:25, status:"待排", note:"", code:"", stage:"", visitHistory:[], orders:[] };
   var m = $("modal");
-  m.innerHTML = '<div class="mask"><div class="sheet"><h2>'+(isNew?"新增客戶":"編輯客戶")+'</h2>'
-    + '<label class="f">姓名</label><input id="fName" value="'+esc(v.name)+'">'
+  function histHtml(){
+    var hist = (v.visitHistory||[]).slice().sort(function(a,b){ return String(a.at)<String(b.at)?1:-1; });
+    var show = ui.histOpen ? hist : hist.slice(0,3);
+    return '<div class="hist"><div class="row"><b>過去拜訪時間</b><span class="hint">顯示最近 3 次（共 '+hist.length+' 次）</span><button id="fAddVisit" style="min-height:36px;margin-left:auto">＋ 補記</button></div>'
+      + (show.length ? show.map(function(h){ return '<div class="hrow"><span>'+esc(fmtAt(h.at))+'</span><span>'+esc(h.type||"")+'</span></div>'; }).join("") : '<p class="hint">尚無拜訪紀錄</p>')
+      + (hist.length>3 ? '<button id="fHistMore" style="width:100%;margin-top:8px">'+(ui.histOpen?"收合紀錄":"展開全部 "+hist.length+" 次紀錄")+'</button>' : "")
+      + '</div>';
+  }
+  function orderHtml(){
+    var orders = v.orders||[];
+    return '<div class="hist"><div class="row"><b>過去訂單紀錄</b><button id="fAddOrder" style="min-height:36px;margin-left:auto">＋ 新增訂單</button></div>'
+      + (orders.length ? orders.map(function(o,i){ return '<div class="hrow"><span>'+esc(o.date||"")+'・'+esc(o.item||"")+'</span><span class="amt">'+fmtAmt(o.amount)+'</span><button data-del-order="'+i+'" style="min-height:36px">刪除</button></div>'; }).join("") : '<p class="hint">尚無訂單</p>')
+      + '</div>';
+  }
+  m.innerHTML = '<div class="mask"><div class="sheet"><h2>'+(isNew?"新增客戶":"客戶詳情與編輯")+'</h2>'
+    + (!isNew ? '<label class="f">當前進度</label><div class="chips2" id="fStage">'+E.STAGES.map(function(s){ return '<button data-st="'+s+'" class="'+(v.stage===s?"on":"")+'">'+s+'</button>'; }).join("")+'</div>' : "")
+    + (!isNew ? histHtml() + orderHtml() : "")
+    + '<label class="f">姓名／公司</label><input id="fName" value="'+esc(v.name)+'" placeholder="姓名">'
+    + '<input id="fCompany" value="'+esc(v.company||"")+'" placeholder="公司（可不填）" style="margin-top:8px">'
     + '<label class="f">電話</label><input id="fPhone" type="tel" value="'+esc(v.phone)+'">'
     + '<label class="f">地址</label><input id="fAddr" value="'+esc(v.address)+'">'
-    + '<label class="f">類型</label><div class="seg" id="fType"><button data-t="丈量" class="'+(v.type==="丈量"?"on":"")+'">丈量</button><button data-t="拜訪" class="'+(v.type==="拜訪"?"on":"")+'">拜訪</button></div>'
-    + '<label class="f">停留時間（分鐘）</label><div class="limit" style="width:max-content"><button id="fMinus">−</button><b id="fStay">'+(+v.stay||12)+' 分</b><button id="fPlus">＋</button></div>'
-    + '<label class="f">狀態</label><div class="seg" id="fStatus">'+["待排","已完成","暫緩／沒案子"].map(function(s){ var cur = v.status==="今日已排" ? "待排" : v.status; return '<button data-s="'+s+'" class="'+(cur===s?"on":"")+'">'+(s==="暫緩／沒案子"?"暫緩":s)+'</button>'; }).join("")+'</div>'
-    + (v.status==="今日已排" ? '<p class="hint">目前在今日路線中；改成已完成或暫緩會同步更新。</p>' : "")
-    + '<label class="f">備註</label><textarea id="fNote" style="min-height:70px">'+esc(v.note)+'</textarea>'
     + '<div class="stack"><button class="primary" id="fSave">儲存</button>'
     + (!isNew && v.address ? '<a class="btn" target="_blank" rel="noopener" href="'+esc(E.mapsSingle(v.address))+'">導航</a>' : "")
     + (!isNew && E.telHref(v.phone) ? '<a class="btn" href="'+esc(E.telHref(v.phone))+'">撥號</a>' : "")
     + '<button id="fClose">關閉</button></div></div></div>';
-  var type=v.type, stay=+v.stay||12, status=v.status;
   m.querySelector(".mask").onclick=function(e){ if(e.target===this) m.innerHTML=""; };
   $("fClose").onclick=function(){ m.innerHTML=""; };
-  m.querySelectorAll("#fType button").forEach(function(b){ b.onclick=function(){ type=b.dataset.t; m.querySelectorAll("#fType button").forEach(function(x){x.classList.toggle("on",x===b);}); stay = type==="丈量"?45:12; $("fStay").textContent=stay+" 分"; }; });
-  m.querySelectorAll("#fStatus button").forEach(function(b){ b.onclick=function(){ status=b.dataset.s; m.querySelectorAll("#fStatus button").forEach(function(x){x.classList.toggle("on",x===b);}); }; });
-  $("fMinus").onclick=function(){ stay=Math.max(5,stay-(type==="丈量"?5:1)); $("fStay").textContent=stay+" 分"; };
-  $("fPlus").onclick=function(){ stay=Math.min(240,stay+(type==="丈量"?5:1)); $("fStay").textContent=stay+" 分"; };
+  if(!isNew){
+    m.querySelectorAll("#fStage button").forEach(function(b){ b.onclick=function(){ E.toggleStage(c, b.dataset.st); v.stage=c.stage; save(); openClient(c.id); }; });
+    if($("fHistMore")) $("fHistMore").onclick=function(){ ui.histOpen=!ui.histOpen; openClient(c.id); };
+    $("fAddVisit").onclick=function(){ E.addVisitHistory(c, c.type, E.nowIso()); E.markEdited(c, ["visitHistory"]); save(); openClient(c.id); };
+    $("fAddOrder").onclick=function(){
+      var item = prompt("訂單項目"); if(item==null) return;
+      var amount = prompt("金額（數字）","0"); if(amount==null) return;
+      E.addOrder(c, { date:E.todayStr(), item:item, amount:amount }); save(); openClient(c.id);
+    };
+    m.querySelectorAll("[data-del-order]").forEach(function(b){ b.onclick=function(){ E.removeOrder(c, +b.dataset.delOrder); save(); openClient(c.id); }; });
+  }
   $("fSave").onclick=function(){
-    var f = { name:$("fName").value.trim(), phone:$("fPhone").value.trim(), address:E.norm($("fAddr").value), type:type, note:$("fNote").value.trim() };
+    var f = { name:$("fName").value.trim(), company:$("fCompany").value.trim(), phone:$("fPhone").value.trim(), address:E.norm($("fAddr").value) };
     if(!f.name && !f.address){ toast("請至少填姓名或地址"); return; }
-    if(isNew){ c = E.newClient(state, f); state.clients.push(c); }
-    else { var addrChanged = f.address!==c.address; Object.assign(c, f); if(addrChanged) delete c.place; }
-    c.type = type; c.stay = E.clampStay(type, stay);
-    if(!(status==="待排" && c.status==="今日已排")) c.status = status;
-    E.touch(c);
-    if(state.plan){
-      var s = state.plan.stops.filter(function(x){return x.id===c.id;})[0];
-      if(s){ s.stay=c.stay; if(c.status==="已完成") s.state="done"; else if(c.status==="暫緩／沒案子") s.state="skipped"; }
-      E.computeTimes(state, state.plan);
+    if(isNew){ c = E.newClient(state, f); state.clients.push(c); E.markEdited(c, ["name","company","phone","address"]); }
+    else {
+      var addrChanged = f.address!==c.address;
+      Object.assign(c, f);
+      if(addrChanged){ delete c.place; delete c._geo; }
+      E.markEdited(c, ["name","company","phone","address"]);
     }
     if(E.hasRoadIndex()) E.refreshPlaces(state);
     save(); m.innerHTML=""; render(); toast("已儲存");
   };
 }
 
-// ---------- 匯入 Excel / CSV ----------
-$("importBtn").onclick=function(){ $("importFile").click(); };
+// ---------- 匯入名單或備份檔 ----------
+$("importBtn").onclick=function(){ ui.jsonMode="smart"; $("importFile").click(); };
 var pendingTables = null;
 $("importFile").onchange=async function(){
   var files = Array.prototype.slice.call(this.files||[]); this.value="";
   if(!files.length) return;
-  var msg=$("importMsg"); msg.className="msg"; msg.textContent="解析中…";
+  var msg=$("importMsg"); msg.className="msg"; msg.textContent="正在讀取檔案…";
   try{
+    var jsonFiles = files.filter(function(f){ return /\.json$/i.test(f.name) || f.type==="application/json"; });
+    var sheetFiles = files.filter(function(f){ return jsonFiles.indexOf(f)<0; });
+    if(jsonFiles.length){
+      await importBackupText(await jsonFiles[0].text(), ui.jsonMode==="overwrite", msg);
+    }
+    if(!sheetFiles.length) return;
     var tables=[];
-    for(var i=0;i<files.length;i++){
-      var u8 = new Uint8Array(await files[i].arrayBuffer());
-      var ts = await E.readTableFile(files[i].name, u8);
-      ts.forEach(function(t){ t.file=files[i].name; tables.push(t); });
+    for(var i=0;i<sheetFiles.length;i++){
+      var u8 = new Uint8Array(await sheetFiles[i].arrayBuffer());
+      var ts = await E.readTableFile(sheetFiles[i].name, u8);
+      ts.forEach(function(t){ t.file=sheetFiles[i].name; tables.push(t); });
     }
     tables = tables.filter(function(t){ return t.rows && t.rows.length; });
     if(!tables.length) throw new Error("檔案裡沒有資料");
-    var needMap = tables.some(function(t){ var h=E.findHeaderRow(t.rows); var mp=E.inferMapping(t.rows, h); return mp.address==null || (mp.name==null && mp.code==null); });
-    if(needMap && tables.length===1){ pendingTables=tables; showMapping(tables[0]); msg.textContent="請確認欄位對應後按「確認匯入」。"; return; }
+    var split = E.splitWorkbookTables(tables);
+    var clientTables = split.clientTables;
+    if(!clientTables.length && split.originTables.length){ doImport(tables, null); return; }
+    var needMap = clientTables.some(function(t){ var h=E.findHeaderRow(t.rows); var mp=E.inferMapping(t.rows, h); return mp.address==null || (mp.name==null && mp.code==null); });
+    if(needMap && clientTables.length===1){ pendingTables=tables; showMapping(clientTables[0]); msg.textContent="請確認欄位對應後按「確認匯入」。"; return; }
     doImport(tables, null);
   }catch(e){ msg.className="msg warn-t"; msg.textContent="匯入失敗：" + (e && e.message || e); }
 };
@@ -531,17 +679,21 @@ function showMapping(t){
   };
 }
 function doImport(tables, mapping){
-  var tot={added:0,updated:0,unchanged:0,dupInFile:0,skipped:0,keptProgress:0};
-  tables.forEach(function(t){
+  E.saveSnapshot(state, "匯入名單前");
+  var split = E.splitWorkbookTables(tables);
+  var tot={added:0,updated:0,unchanged:0,dupInFile:0,skipped:0,keptProgress:0,keptExisting:0};
+  split.clientTables.forEach(function(t){
     var h=E.findHeaderRow(t.rows);
     var rr=E.rowsToRecords(t.rows, mapping, h);
-    var rep=E.mergeRecords(state, rr.records, {});
+    var rep=E.mergeRecords(state, rr.records, { appendSafe:true });
     Object.keys(tot).forEach(function(k){ tot[k]+=rep[k]||0; });
   });
+  var originApplied = 0;
+  split.originTables.forEach(function(t){ originApplied += E.applyOriginsFromSheet(state, t.rows).applied; });
   if(E.hasRoadIndex()) E.refreshPlaces(state);
   save(); render();
   var msg=$("importMsg"); msg.className="msg ok-t";
-  msg.textContent="匯入完成：新增 "+tot.added+" 位、更新 "+tot.updated+" 位、沒變 "+tot.unchanged+" 位"+(tot.dupInFile?"、檔內重複 "+tot.dupInFile+" 筆":"")+(tot.skipped?"、略過 "+tot.skipped+" 筆":"")+(tot.keptProgress?"、保留已完成進度 "+tot.keptProgress+" 筆":"")+"。目前共 "+state.clients.length+" 位。";
+  msg.textContent="已新增 "+tot.added+" 位客戶，原本改過的資料都幫你留著"+(tot.keptExisting?"（既有 "+tot.keptExisting+" 位沒被蓋掉）":"")+(originApplied?"，並帶入出發點":"")+"。目前共 "+state.clients.length+" 位。";
 }
 
 // ---------- JSON / 匯出 ----------
@@ -564,44 +716,70 @@ $("expProg").onclick=function(){
   if(!originsForExport()) delete p.origins;
   state.progressExportedAt = new Date().toISOString(); save();
   shareOrDownload("外訪進度_"+stamp()+".json", new Blob([JSON.stringify(p,null,1)], {type:"application/json"}));
-  $("jsonMsg").textContent="已產生進度檔（"+state.clients.length+" 位）。用 AirDrop 傳到 Mac，在 18080「外訪排程」匯入即可統合。";
+  $("jsonMsg").textContent="已匯出本週進度，傳回電腦即可。";
 };
 $("expBackup").onclick=function(){
   var b = JSON.parse(E.exportBackup(state));
   if(!originsForExport()) b.state.origins = [];
   save();
   shareOrDownload("外訪排程備份_"+stamp()+".json", new Blob([JSON.stringify(b,null,1)], {type:"application/json"}));
+  $("jsonMsg").textContent="已匯出備份檔，傳回電腦或換手機用。";
 };
 $("expCsv").onclick=function(){ shareOrDownload("外訪排程_"+stamp()+".csv", new Blob([E.exportCSV(state)], {type:"text/csv"})); };
 $("expXlsx").onclick=function(){ shareOrDownload("外訪排程_"+stamp()+".xlsx", new Blob([E.exportXlsx(state)], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})); };
 
-$("impJson").onclick=function(){ $("jsonFile").click(); };
+async function importBackupText(text, overwrite, msg){
+  var parsed = E.parseBackup(text);
+  E.saveSnapshot(state, overwrite ? "完整取代資料前" : "匯入備份檔前");
+  if(overwrite){
+    var st = parsed.type==="backup" ? normalize(parsed.state) : normalize({ clients: (parsed.progress&&parsed.progress.clients)||[], origins: parsed.progress&&parsed.progress.origins, settings: parsed.progress&&parsed.progress.settings, plan: parsed.progress&&parsed.progress.plan, plans: parsed.progress&&parsed.progress.plans });
+    var localSet = state.origins.some(function(o){return o.address;});
+    var inSet = (st.origins||[]).some(function(o){return o.address;});
+    if(localSet && !inSet) st.origins = state.origins;
+    if(state.clients.length && !confirm("要用這份備份完整取代手機上的 "+state.clients.length+" 位客戶嗎？")) return;
+    state = st;
+    msg.textContent = "已用備份檔取代目前資料，共 " + state.clients.length + " 位客戶。";
+  } else {
+    var incoming = parsed.type==="backup" ? parsed.state : parsed.progress;
+    var rep = E.smartMergeState(state, incoming);
+    state = normalize(state);
+    msg.textContent = "已合併備份：新增 "+rep.added+" 位，更新 "+rep.updated+" 位，原本改過的資料都幫你留著。";
+  }
+  state.origins.forEach(function(o){ if(o.address && (o.lat==null)) locateOrigin(o); });
+  if(E.hasRoadIndex()) E.refreshPlaces(state);
+  save(); render(); msg.className="msg ok-t";
+}
+$("impJsonOverwrite").onclick=function(){ ui.jsonMode="overwrite"; $("jsonFile").click(); };
 $("jsonFile").onchange=async function(){
   var f=this.files && this.files[0]; this.value=""; if(!f) return;
   var msg=$("jsonMsg"); msg.className="msg";
-  try{
-    var parsed = E.parseBackup(await f.text());
-    var incomingOrigins = null;
-    if(parsed.type==="backup"){
-      var st = normalize(parsed.state);
-      incomingOrigins = st.origins;
-      // 本機已設定的出發點：若匯入檔沒有出發點地址，保留本機設定
-      var localSet = state.origins.some(function(o){return o.address;});
-      var inSet = (incomingOrigins||[]).some(function(o){return o.address;});
-      if(localSet && !inSet) st.origins = state.origins;
-      if(state.clients.length && !confirm("匯入完整備份會以檔案內容取代手機上的 "+state.clients.length+" 位客戶資料，確定嗎？")) return;
-      state = st;
-      msg.textContent = "已還原完整備份：" + state.clients.length + " 位客戶。";
-    } else {
-      var prog = parsed.progress;
-      var rep = E.mergeProgress(state, prog);
-      state = normalize(state);
-      msg.textContent = "已合併進度：更新 "+rep.updated+" 位、新增 "+rep.added+" 位、沒變 "+rep.unchanged+" 位。";
-    }
-    state.origins.forEach(function(o){ if(o.address && (o.lat==null)) locateOrigin(o); });
-    if(E.hasRoadIndex()) E.refreshPlaces(state);
-    save(); render(); msg.className="msg ok-t";
-  }catch(e){ msg.className="msg warn-t"; msg.textContent="匯入失敗：" + (e && e.message || e); }
+  try{ await importBackupText(await f.text(), true, msg); }
+  catch(e){ msg.className="msg warn-t"; msg.textContent="匯入失敗：" + (e && e.message || e); }
+};
+
+function renderSnapshots(){
+  var box=$("snapList"); if(!box) return;
+  var snaps=E.loadSnapshots().slice().reverse();
+  box.innerHTML = snaps.length ? ('<p class="hint">最近 '+snaps.length+' 筆可復原的版本</p>' + snaps.map(function(s){
+    return '<div class="snapitem"><div><b>'+esc((s.at||"").replace("T"," ").slice(0,19))+'</b><div class="hint">'+esc(s.reason||"")+'・客戶 '+esc(s.clientCount)+' 位</div></div><button data-snap="'+esc(s.id)+'">復原到這次</button></div>';
+  }).join("")) : '<p class="hint">還沒有可復原的版本。匯入或清空前會自動留下。</p>';
+  box.querySelectorAll("[data-snap]").forEach(function(b){
+    b.onclick=function(){
+      if(!confirm("要復原到這個版本嗎？目前資料會先留一份，之後仍可反悔。")) return;
+      var restored = E.restoreSnapshot(state, b.dataset.snap);
+      if(!restored){ toast("找不到這個版本"); return; }
+      state = normalize(restored);
+      save(); render(); toast("已復原到先前版本");
+    };
+  });
+}
+$("clearBtn").onclick=function(){
+  if(!confirm("清空這支手機上的客戶與路線？清空前會先留一份，之後仍可復原。")) return;
+  E.saveSnapshot(state, "清空資料前");
+  var origins = state.origins;
+  state = normalize(E.defaultState());
+  state.origins = origins;
+  save(); render(); toast("已清空客戶資料，出發點仍保留");
 };
 
 // ---------- 出發點設定 ----------
@@ -702,7 +880,7 @@ function renderDayMap(){
   dayMap.update(model, mapSel);
   renderPick(mapSel);
   var notes=[];
-  if(!model.origin) notes.push("出發點「"+originDisplayName(o)+"」尚未定位，地圖只顯示各站；到「匯入與備份 → ③ 設定出發點」填地址即可顯示起點。");
+  if(!model.origin) notes.push("出發點「"+originDisplayName(o)+"」還沒定位，地圖只顯示各站；到「匯入與備份 → 更多設定」填地址即可顯示起點。");
   if(model.missing) notes.push("有 "+model.missing+" 站沒有可用座標，未標在地圖上。");
   notes.push("路線為各點之間的直線順序，實際道路請按上方按鈕開 Google Maps。街道地圖只載入地圖圖磚，不會送出姓名、電話或地址。");
   $("dayMapNote").textContent = notes.join(" ");
@@ -719,10 +897,12 @@ $("mapModeSeg").querySelectorAll("button").forEach(function(b){
 // ---------- 總渲染 ----------
 function render(){
   renderToday();
+  renderSelBar();
   if(ui.tab==="clients") renderClients();
-  if(ui.tab==="data"){ renderOriginForms(); $("storeInfo").textContent = "資料只存在這支手機的瀏覽器儲存空間，不會上傳。客戶 " + state.clients.length + " 位" + (state.progressExportedAt ? "・上次匯出進度 " + state.progressExportedAt.slice(0,10) : ""); }
+  if(ui.tab==="data"){ renderOriginForms(); renderSnapshots(); $("storeInfo").textContent = "資料只存在這支手機，不會上傳。客戶 " + state.clients.length + " 位" + (state.progressExportedAt ? "・上次匯出 " + state.progressExportedAt.slice(0,10) : ""); }
+  if(ui.tab==="today" && dayMap) setTimeout(function(){ dayMap.onVisible(); }, 30);
 }
-window.VisitApp = { get state(){ return state; }, setState:function(s){ state=normalize(s); save(); render(); }, render:render, doImport:doImport, originsForExport:originsForExport };
+window.VisitApp = { get state(){ return state; }, setState:function(s){ state=normalize(s); save(); render(); }, render:render, doImport:doImport, originsForExport:originsForExport, getDayMap:function(){ return dayMap; } };
 var bootDedupe = E.dedupeClients(state);
 if(bootDedupe.mergedCount) bootDirty = true;
 if(bootDirty) save();
