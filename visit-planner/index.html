@@ -58,7 +58,7 @@ button:disabled{opacity:.4}
 .place{margin-top:10px;font-size:15px;color:#d7dbe3}
 .addr{margin-top:3px;font-size:14px;color:var(--sub);word-break:break-all}
 .note{margin-top:6px;font-size:14px;color:#e8c98a;word-break:break-all}
-.acts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.06)}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.06)}
 .acts a,.acts button{padding:0 4px;font-size:15px;min-height:50px}
 .acts .ok{color:#8fe0b0}
 .acts .later{color:#ffd28a}
@@ -130,7 +130,7 @@ nav button.on{color:#fff;background:#1a2030}
 .dm-pick{margin-top:10px;border:1px solid var(--line);border-radius:14px;background:#0f1117;padding:12px}
 .dm-pick.sel{border-color:rgba(240,169,59,.55)}
 .dm-pick .top .num{background:#3a2f17;color:#ffd28a}
-.dm-pick .acts{grid-template-columns:1fr 1fr}
+.dm-pick .acts{grid-template-columns:1fr}
 .dm-pick .nm2{font-size:18px;font-weight:700;margin-left:auto;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stop.picked{border-color:rgba(240,169,59,.7);box-shadow:0 0 0 1px rgba(240,169,59,.35)}
 .hidden{display:none!important}
@@ -139,6 +139,7 @@ nav button.on{color:#fff;background:#1a2030}
 .cli2 .toprow{display:flex;align-items:flex-start;gap:10px}
 .cli2 .nm{font-size:17px;font-weight:700}
 .cli2 .ad{font-size:13px;color:var(--sub);margin-top:3px;word-break:break-all}
+.cli2 .ph,.phone-txt{font-size:14px;color:#d7dbe3;margin-top:4px;letter-spacing:.3px}
 .cli2 .acts2{display:flex;gap:8px;margin-top:10px;align-items:center}
 .cli2 .acts2 .seg{flex:1}
 .cli2 .acts2 .seg button{min-height:40px;font-size:13px}
@@ -331,13 +332,15 @@ function locateOrigin(o){
   var txt = o.address || "";
   if(!txt){ o.lat=null; o.lon=null; return null; }
   var c = { address: txt, note: "" };
-  var r = E.locateClient(c);
-  var g = E.geocode(txt);
-  o.lat = r.lat!=null ? +(+r.lat).toFixed(5) : g.lat;
-  o.lon = r.lon!=null ? +(+r.lon).toFixed(5) : g.lon;
-  o.region = g.region || o.region || "";
-  o.level = r.kind;
-  return r;
+  try{
+    var r = E.locateClient(c);
+    var g = E.geocode(txt);
+    o.lat = r.lat!=null && isFinite(+r.lat) ? +(+r.lat).toFixed(5) : (g.lat!=null && isFinite(+g.lat) ? g.lat : null);
+    o.lon = r.lon!=null && isFinite(+r.lon) ? +(+r.lon).toFixed(5) : (g.lon!=null && isFinite(+g.lon) ? g.lon : null);
+    o.region = g.region || o.region || "";
+    o.level = r.kind;
+    return r;
+  }catch(e){ o.lat=null; o.lon=null; return null; }
 }
 
 // ---------- 路網索引（同網域、離線快取） ----------
@@ -461,7 +464,6 @@ function renderToday(){
   box.innerHTML = plan.stops.map(function(s,i){
     var c = E.findById(state, s.id); if(!c) return "";
     var cls = s.state==="done" ? " done" : s.state==="skipped" ? " skip" : (s.id===nextId ? " next" : "");
-    var tel = E.telHref(c.phone);
     var stTxt = s.state==="done" ? '<span class="tag st">已完成</span>' : s.state==="skipped" ? '<span class="tag">已改明天</span>' : "";
     return '<div class="card stop'+cls+'" data-id="'+esc(c.id)+'">'
       + '<div class="top"><div class="num">'+(i+1)+'</div><div class="time">'+esc(s.arrive||"")+'</div><div class="name">'+esc(c.name||c.code||c.anon)+'</div></div>'
@@ -469,10 +471,10 @@ function renderToday(){
       + '<div class="stay"><button data-act="stay-" aria-label="減少停留">−</button><span>'+(+s.stay||0)+' 分</span><button data-act="stay+" aria-label="增加停留">＋</button></div></div>'
       + '<div class="place">📍 '+esc(placeOf(c))+'</div>'
       + '<div class="addr">'+esc(c.address)+'</div>'
+      + (c.phone ? '<div class="phone-txt">'+esc(c.phone)+'</div>' : "")
       + (c.note ? '<div class="note">📝 '+esc(c.note)+'</div>' : "")
       + '<div class="acts">'
       + (c.address ? '<a class="btn" target="_blank" rel="noopener" href="'+esc(E.mapsSingle(c.address))+'">導航</a>' : '<button disabled>導航</button>')
-      + (tel ? '<a class="btn" href="'+esc(tel)+'">撥號</a>' : '<button disabled>撥號</button>')
       + '<button class="ok" data-act="done">'+(s.state==="done"?"↩ 復原":"完成")+'</button>'
       + (s.state==="done" ? '<button disabled>已鎖定</button>' : '<button class="later" data-act="postpone">今日改期／移出</button>')
       + '</div></div>';
@@ -558,7 +560,7 @@ function renderClients(){
   if($("clearFilter")) $("clearFilter").onclick=function(){ ui.city="全部縣市"; ui.dist="全部行政區"; ui.q=""; $("q").value=""; renderClients(); };
   $("cliList").innerHTML = list.length ? list.map(function(c){
     E.ensureClientShape(c);
-    return '<div class="card cli2" data-id="'+esc(c.id)+'"><div class="toprow"><input class="chk" type="checkbox" data-sel="'+esc(c.id)+'" '+(c.selectedForRoute?"checked":"")+' aria-label="勾選加入今日待跑"><div class="grow"><div class="nm">'+esc(clientTitle(c))+(c.stage?' <span class="stage">'+esc(c.stage)+'</span>':"")+'</div><div class="ad">'+esc(c.address||"（無地址）")+'</div></div></div>'
+    return '<div class="card cli2" data-id="'+esc(c.id)+'"><div class="toprow"><input class="chk" type="checkbox" data-sel="'+esc(c.id)+'" '+(c.selectedForRoute?"checked":"")+' aria-label="勾選加入今日待跑"><div class="grow"><div class="nm">'+esc(clientTitle(c))+(c.stage?' <span class="stage">'+esc(c.stage)+'</span>':"")+'</div><div class="ad">'+esc(c.address||"（無地址）")+'</div>'+(c.phone?'<div class="ph">'+esc(c.phone)+'</div>':"")+'</div></div>'
       + '<div class="acts2"><div class="seg" data-typebox="'+esc(c.id)+'"><button data-t="拜訪" class="'+(c.type!=="丈量"?"on":"")+'">拜訪 25分</button><button data-t="丈量" class="'+(c.type==="丈量"?"on":"")+'">丈量 75分</button></div><button data-edit="'+esc(c.id)+'">編輯資料</button></div></div>';
   }).join("") : '<div class="card empty">'+(state.clients.length?"沒有符合的客戶":"還沒有客戶名單")+'</div>';
   $("cliList").querySelectorAll("[data-sel]").forEach(function(el){
@@ -606,7 +608,6 @@ function openClient(id){
     + '<label class="f">地址</label><input id="fAddr" value="'+esc(v.address)+'">'
     + '<div class="stack"><button class="primary" id="fSave">儲存</button>'
     + (!isNew && v.address ? '<a class="btn" target="_blank" rel="noopener" href="'+esc(E.mapsSingle(v.address))+'">導航</a>' : "")
-    + (!isNew && E.telHref(v.phone) ? '<a class="btn" href="'+esc(E.telHref(v.phone))+'">撥號</a>' : "")
     + '<button id="fClose">關閉</button></div></div></div>';
   m.querySelector(".mask").onclick=function(e){ if(e.target===this) m.innerHTML=""; };
   $("fClose").onclick=function(){ m.innerHTML=""; };
@@ -846,13 +847,12 @@ function renderPick(id){
   document.querySelectorAll("#stops .stop").forEach(function(el){ el.classList.toggle("picked", !!c && el.dataset.id===id); });
   if(!c){ box.className="dm-pick hint"; box.innerHTML="點地圖編號或下方清單，查看該站。"; return; }
   var s = plan.stops[idx];
-  var tel = E.telHref(c.phone);
   var stTxt = s.state==="done" ? "已完成" : s.state==="skipped" ? "已改明天" : "待訪";
   box.className="dm-pick sel";
   box.innerHTML = '<div class="top"><div class="num">'+ (idx+1) +'</div><div class="time">'+esc(s.arrive||"--:--")+'</div><div class="nm2">'+esc(c.name||c.code||c.anon)+'</div></div>'
     + '<div class="meta"><span class="tag '+(c.type==="丈量"?"m":"v")+'">'+esc(c.type)+' '+(+s.stay||0)+'分</span><span class="tag'+(s.state==="done"?" st":"")+'">'+stTxt+'</span></div>'
+    + (c.phone ? '<div class="phone-txt">'+esc(c.phone)+'</div>' : "")
     + '<div class="acts">'
-    + (tel ? '<a class="btn" href="'+esc(tel)+'">撥號</a>' : '<button disabled>撥號</button>')
     + (c.address ? '<a class="btn primary" target="_blank" rel="noopener" href="'+esc(E.mapsSingle(c.address))+'">導航</a>' : '<button disabled>導航</button>')
     + '</div>';
 }
