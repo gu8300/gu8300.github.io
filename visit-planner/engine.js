@@ -1,11 +1,16 @@
 /* 外訪排程引擎：完全離線、確定性、零外部連線。桌機分頁與手機離線單頁共用同一份。 */
 (function (root) {
   "use strict";
-  var VERSION = 1;
+  var VERSION = 7;
   var STATUS = ["待排", "今日已排", "已完成", "暫緩／沒案子"];
   var TYPES = ["丈量", "拜訪"];
-  var DEFAULT_STAY = { "丈量": 45, "拜訪": 12 };
-  var STAY_RANGE = { "丈量": [40, 50], "拜訪": [10, 15] };
+  var STAGES = ["丈量報價", "下單", "安裝驗收", "請款關帳"];
+  var DEFAULT_STAY = { "丈量": 75, "拜訪": 25 };
+  var STAY_RANGE = { "丈量": [60, 90], "拜訪": [10, 40] };
+  var STAY_STEP = 5;
+  var SNAP_KEY = "visitPlannerPWA.snapshots";
+  var SNAP_MAX = 10;
+  var BASIC_FIELDS = ["name", "company", "phone", "address", "stage", "type", "stay", "status", "note", "code"];
 
   var DISTRICTS = {
     "桃園": {
@@ -165,7 +170,19 @@
     return changed;
   }
 
+  function adminApi() { return root.VisitAdmin || null; }
+  function regionKeyFromCity(city) {
+    if (!city) return "";
+    if (/桃園/.test(city)) return "桃園";
+    if (/台中/.test(city)) return "台中";
+    return city;
+  }
   function detectRegion(addr) {
+    var A = adminApi();
+    if (A) {
+      var p = A.parseAdmin(addr);
+      if (!p.unknownCity) return regionKeyFromCity(p.city);
+    }
     var a = norm(addr);
     if (/桃園/.test(a)) return "桃園";
     if (/台中/.test(a)) return "台中";
@@ -175,6 +192,14 @@
     return "";
   }
   function detectDistrict(addr, region) {
+    var A = adminApi();
+    if (A) {
+      var p = A.parseAdmin(addr);
+      if (!p.unknownDistrict) {
+        var rk = regionKeyFromCity(p.city);
+        if (!region || !rk || rk === region || p.unknownCity) return { region: rk || region || "", district: p.district };
+      }
+    }
     var a = norm(addr);
     var regions = region ? [region] : ["桃園", "台中"];
     var exact = null, loose = null;
@@ -257,7 +282,22 @@
       if (base) { var h = hashStr(base); res.lat += ((h % 1000) / 1000 - 0.5) * 0.012; res.lon += (((h >>> 10) % 1000) / 1000 - 0.5) * 0.012; res.level = "road-est"; }
     }
     if (res.lat == null && region) {
-      res.lat = region === "桃園" ? 24.9937 : 24.1477; res.lon = region === "桃園" ? 121.3010 : 120.6736; res.level = "region";
+      if (region === "桃園") { res.lat = 24.9937; res.lon = 121.3010; }
+      else if (region === "台中") { res.lat = 24.1477; res.lon = 120.6736; }
+      else {
+        var A2 = adminApi();
+        var cc = A2 && A2.cityCenter(region);
+        if (cc) { res.lat = cc[0]; res.lon = cc[1]; }
+      }
+      if (res.lat != null) res.level = "region";
+    }
+    if (res.lat == null) {
+      var A3 = adminApi();
+      var parsed = A3 ? A3.parseAdmin(a) : null;
+      if (parsed && !parsed.unknownCity) {
+        var cc2 = A3.cityCenter(parsed.city);
+        if (cc2) { res.lat = cc2[0]; res.lon = cc2[1]; res.region = regionKeyFromCity(parsed.city); res.district = parsed.unknownDistrict ? "" : parsed.district; res.level = "region"; }
+      }
     }
     if (res.lat == null) { res.lat = 24.6; res.lon = 120.95; res.level = "unknown"; }
     var hn = houseNo(a);
@@ -401,15 +441,54 @@
   }
   function clampStay(type, v) {
     var n = parseInt(toHalf(v), 10);
-    if (!isFinite(n) || n <= 0) return DEFAULT_STAY[type] || 12;
-    return Math.max(5, Math.min(240, n));
+    var range = STAY_RANGE[type] || STAY_RANGE["拜訪"];
+    if (!isFinite(n) || n <= 0) return DEFAULT_STAY[type] || 25;
+    return Math.max(range[0], Math.min(range[1], n));
+  }
+  function nowIso() { return new Date().toISOString(); }
+  function emptyHistory() { return []; }
+  function normStage(v) {
+    var s = norm(v);
+    return STAGES.indexOf(s) >= 0 ? s : "";
+  }
+  function migrateStay(type, stay) {
+    var n = parseInt(stay, 10);
+    if (type === "拜訪" && (stay == null || stay === "" || n === 12)) return 25;
+    if (type === "丈量" && (stay == null || stay === "" || n === 45)) return 75;
+    return clampStay(type, stay);
+  }
+  function ensureClientShape(c) {
+    if (!c || typeof c !== "object") return c;
+    if (c.company == null) c.company = "";
+    if (!Array.isArray(c.visitHistory)) c.visitHistory = [];
+    if (!Array.isArray(c.orders)) c.orders = [];
+    if (c.stage == null) c.stage = "";
+    if (c.selectedForRoute == null) c.selectedForRoute = false;
+    if (c.manuallyEdited == null) c.manuallyEdited = false;
+    if (!c.fieldUpdatedAt || typeof c.fieldUpdatedAt !== "object") c.fieldUpdatedAt = {};
+    if (!c.updatedAt) c.updatedAt = nowIso();
+    c.type = normType(c.type) || c.type || "拜訪";
+    c.stay = migrateStay(c.type, c.stay);
+    return c;
+  }
+  function markEdited(c, fields) {
+    if (!c) return c;
+    var t = nowIso();
+    c.manuallyEdited = true;
+    c.updatedAt = t;
+    if (!c.fieldUpdatedAt) c.fieldUpdatedAt = {};
+    (fields || BASIC_FIELDS).forEach(function (f) { c.fieldUpdatedAt[f] = t; });
+    return c;
   }
   function newClient(state, f) {
     var type = normType(f.type) || "拜訪";
     var c = {
-      id: f.id || uid(), anon: "", name: norm(f.name), phone: norm(f.phone), code: norm(f.code), address: norm(f.address),
+      id: f.id || uid(), anon: "", name: norm(f.name), company: norm(f.company || ""), phone: norm(f.phone), code: norm(f.code), address: norm(f.address),
       type: type, stay: f.stay ? clampStay(type, f.stay) : DEFAULT_STAY[type], status: normStatus(f.status) || "待排",
-      lastVisit: norm(f.lastVisit || ""), note: String(f.note == null ? "" : f.note).trim(), updatedAt: new Date().toISOString()
+      lastVisit: norm(f.lastVisit || ""), note: String(f.note == null ? "" : f.note).trim(), updatedAt: nowIso(),
+      stage: normStage(f.stage), visitHistory: Array.isArray(f.visitHistory) ? f.visitHistory.slice() : [],
+      orders: Array.isArray(f.orders) ? f.orders.slice() : [], selectedForRoute: !!f.selectedForRoute,
+      manuallyEdited: !!f.manuallyEdited, fieldUpdatedAt: f.fieldUpdatedAt && typeof f.fieldUpdatedAt === "object" ? f.fieldUpdatedAt : {}
     };
     c.anon = f.anon && /^C\d{3,4}$/i.test(f.anon) && !state.clients.some(function (x) { return x.anon === String(f.anon).toUpperCase(); }) ? String(f.anon).toUpperCase() : assignAnon(state);
     return c;
@@ -417,6 +496,7 @@
 
   var FIELD_ALIASES = {
     name: ["姓名", "客戶姓名", "名字", "客戶名稱", "名稱", "聯絡人", "業主", "客戶", "貴姓", "稱呼", "name"],
+    company: ["公司", "公司名稱", "行號", "店名", "企業", "company"],
     phone: ["電話", "手機", "聯絡電話", "行動電話", "市話", "家電", "公司電話", "電話號碼", "手機號碼", "phone", "tel", "mobile"],
     code: ["內部客戶代號", "客戶代號", "客戶編號", "內部代號", "代號", "編號", "案號", "單號", "會員編號", "code"],
     address: ["地址", "住址", "客戶地址", "聯絡地址", "通訊地址", "送貨地址", "施工地址", "案場地址", "安裝地址", "裝機地址", "戶籍地址", "府上地址", "地點", "位置", "address"],
@@ -738,7 +818,7 @@
     for (var r = start; r < rows.length; r++) {
       var row = rows[r] || [];
       var rec = {};
-      ["name", "code", "type", "status"].forEach(function (f) {
+      ["name", "company", "code", "type", "status"].forEach(function (f) {
         rec[f] = firstFilled(row, cols[f] || []);
       });
       rec.address = firstFilled(row, cols.address || []);
@@ -1039,20 +1119,63 @@
     return { mergedCount: mergedCount, beforeCount: beforeCount, afterCount: state.clients.length };
   }
 
+  function findExistingForImport(clients, r) {
+    var i, c;
+    if (filled(r.code)) {
+      var wantCode = keyCode(r.code);
+      for (i = 0; i < clients.length; i++) if (filled(clients[i].code) && keyCode(clients[i].code) === wantCode) return clients[i];
+    }
+    if (validMatchPhone(r.phone)) {
+      var rp = normPhone(r.phone);
+      for (i = 0; i < clients.length; i++) {
+        c = clients[i];
+        if (validMatchPhone(c.phone) && normPhone(c.phone) === rp) return c;
+      }
+    }
+    var rn = normName(r.name), ra = normAddr(r.address);
+    if (rn && ra) {
+      for (i = 0; i < clients.length; i++) {
+        c = clients[i];
+        if (normName(c.name) === rn && filled(c.address) && normAddr(c.address) === ra) return c;
+      }
+    }
+    return findExistingClient(clients, r);
+  }
+  function fillBlankFields(ex, incoming) {
+    ensureClientShape(ex);
+    var changed = false;
+    ["name", "company", "phone", "address", "code", "note", "type"].forEach(function (f) {
+      if (!filled(ex[f]) && filled(incoming[f])) {
+        ex[f] = f === "note" ? String(incoming[f]).trim() : (f === "type" ? (normType(incoming[f]) || ex[f]) : norm(incoming[f]));
+        changed = true;
+      }
+    });
+    if (!filled(ex.stage) && filled(incoming.stage) && normStage(incoming.stage)) { ex.stage = normStage(incoming.stage); changed = true; }
+    if ((!ex.stay || !isFinite(+ex.stay)) && incoming.stay) { ex.stay = clampStay(ex.type, incoming.stay); changed = true; }
+    return changed;
+  }
   function mergeRecords(state, records, opts) {
     opts = opts || {};
-    var rep = { added: 0, updated: 0, unchanged: 0, dupInFile: 0, skipped: 0, keptProgress: 0, warnings: [] };
+    var appendSafe = opts.appendSafe !== false;
+    var rep = { added: 0, updated: 0, unchanged: 0, dupInFile: 0, skipped: 0, keptProgress: 0, keptExisting: 0, warnings: [] };
     var seenInFile = {};
     records.forEach(function (r) {
       var knp = keyNP(r.name, r.phone);
       var fkey = r.anon ? "anon:" + String(r.anon).toUpperCase() : r.code ? "c:" + keyCode(r.code) : knp ? "n:" + knp : "a:" + normName(r.name) + "|" + normAddr(r.address);
       if (seenInFile[fkey]) rep.dupInFile++;
       seenInFile[fkey] = 1;
-      var ex = findExistingClient(state.clients, r);
+      var ex = appendSafe ? findExistingForImport(state.clients, r) : findExistingClient(state.clients, r);
       if (ex) {
-        var merged = mergeClientFields(ex, r, opts);
-        if (merged.keptProgress) rep.keptProgress += merged.keptProgress;
-        if (merged.changed) { rep.updated++; ex.updatedAt = new Date().toISOString(); } else rep.unchanged++;
+        ensureClientShape(ex);
+        if (appendSafe) {
+          var filledAny = fillBlankFields(ex, r);
+          rep.keptExisting++;
+          if (filledAny) { rep.updated++; } else rep.unchanged++;
+        } else {
+          var merged = mergeClientFields(ex, r, opts);
+          if (merged.keptProgress) rep.keptProgress += merged.keptProgress;
+          if (merged.changed) { rep.updated++; ex.updatedAt = nowIso(); } else rep.unchanged++;
+        }
       } else {
         if (!r.name && !r.code) { rep.skipped++; rep.warnings.push("第 " + r._row + " 列沒有姓名也沒有代號，已略過"); return; }
         state.clients.push(newClient(state, r));
@@ -1060,7 +1183,7 @@
       }
     });
     ensureAnons(state);
-    dedupeClients(state);
+    if (!appendSafe) dedupeClients(state);
     return rep;
   }
   function parseCSV(text) {
@@ -1192,8 +1315,16 @@
       out.push({ name: s.name, rows: parseSheet(textOf(files[path]), sst) });
     });
     if (!out.length) throw new Error("這個 Excel 檔裡沒有可讀取的工作表。");
-    out.sort(function (a, b) { return b.rows.length - a.rows.length; });
+    out.sort(function (a, b) {
+      var ao = isOriginsSheetName(a.name) ? 1 : 0, bo = isOriginsSheetName(b.name) ? 1 : 0;
+      if (ao !== bo) return ao - bo;
+      return b.rows.length - a.rows.length;
+    });
     return out;
+  }
+  function isOriginsSheetName(name) {
+    var n = norm(name).toLowerCase().replace(/\s+/g, "");
+    return n === "_origins" || n === "_出發點" || n === "出發點";
   }
   async function readTableFile(name, u8) {
     if (u8[0] === 0xd0 && u8[1] === 0xcf) throw new Error("這是舊版 .xls 格式，請先另存成 .xlsx 或 .csv。");
@@ -1289,27 +1420,102 @@
       settings: state.settings, origins: state.origins, plan: state.plan, plans: state.plans || [], anonPool: state.anonPool, anonSeq: state.anonSeq
     };
   }
-  function mergeProgress(state, prog) {
-    var rep = { updated: 0, added: 0, unchanged: 0 };
-    (prog.clients || []).forEach(function (p) {
-      var ex = state.clients.filter(function (c) { return c.id === p.id; })[0] || (p.anon ? state.clients.filter(function (c) { return c.anon === p.anon; })[0] : null);
-      if (!ex && p.code) ex = state.clients.filter(function (c) { return keyCode(c.code) === keyCode(p.code); })[0];
-      if (!ex) { var k = keyNP(p.name, p.phone); if (k) ex = state.clients.filter(function (c) { return keyNP(c.name, c.phone) === k; })[0]; }
+  function visitKey(v) { return String((v && v.at) || "") + "|" + String((v && v.type) || ""); }
+  function orderKey(o) { return String((o && o.date) || "") + "|" + String((o && o.item) || "") + "|" + String((o && o.amount) != null ? o.amount : ""); }
+  function unionByKey(a, b, keyFn) {
+    var out = [], seen = {};
+    (a || []).concat(b || []).forEach(function (item) {
+      if (!item) return;
+      var k = keyFn(item);
+      if (seen[k]) return;
+      seen[k] = 1;
+      out.push(item);
+    });
+    return out;
+  }
+  function newerStamp(a, b) {
+    var aa = a || "", bb = b || "";
+    if (!aa) return false;
+    if (!bb) return true;
+    return aa > bb;
+  }
+  function smartMergeClient(ex, incoming) {
+    ensureClientShape(ex);
+    ensureClientShape(incoming);
+    var addedHist = 0;
+    var beforeH = ex.visitHistory.length, beforeO = ex.orders.length;
+    var localNewer = newerStamp(ex.updatedAt, incoming.updatedAt) || (!incoming.updatedAt && !!ex.updatedAt);
+    var incomingNewer = newerStamp(incoming.updatedAt, ex.updatedAt);
+    if (incomingNewer) {
+      BASIC_FIELDS.concat(["lastVisit"]).forEach(function (f) {
+        if (incoming[f] != null && incoming[f] !== "") ex[f] = incoming[f];
+      });
+      if (incoming.fieldUpdatedAt) ex.fieldUpdatedAt = Object.assign({}, ex.fieldUpdatedAt, incoming.fieldUpdatedAt);
+      ex.updatedAt = incoming.updatedAt;
+      if (incoming.manuallyEdited) ex.manuallyEdited = true;
+    } else if (!localNewer) {
+      BASIC_FIELDS.forEach(function (f) {
+        var lf = (ex.fieldUpdatedAt && ex.fieldUpdatedAt[f]) || ex.updatedAt;
+        var rf = (incoming.fieldUpdatedAt && incoming.fieldUpdatedAt[f]) || incoming.updatedAt;
+        if (newerStamp(rf, lf) && incoming[f] != null && incoming[f] !== "") ex[f] = incoming[f];
+      });
+    }
+    ex.visitHistory = unionByKey(ex.visitHistory, incoming.visitHistory, visitKey);
+    ex.orders = unionByKey(ex.orders, incoming.orders, orderKey);
+    addedHist += (ex.visitHistory.length - beforeH) + (ex.orders.length - beforeO);
+    if (incoming.selectedForRoute) ex.selectedForRoute = true;
+    return addedHist;
+  }
+  function findMergeMatch(state, p) {
+    var ex = state.clients.filter(function (c) { return c.id === p.id; })[0] || (p.anon ? state.clients.filter(function (c) { return c.anon === p.anon; })[0] : null);
+    if (!ex && p.code) ex = state.clients.filter(function (c) { return filled(c.code) && keyCode(c.code) === keyCode(p.code); })[0];
+    if (!ex) { var k = keyNP(p.name, p.phone); if (k) ex = state.clients.filter(function (c) { return keyNP(c.name, c.phone) === k; })[0]; }
+    if (!ex && p.name && p.address) ex = state.clients.filter(function (c) { return normName(c.name) === normName(p.name) && normAddr(c.address) === normAddr(p.address); })[0];
+    return ex;
+  }
+  function smartMergeState(state, incomingState) {
+    var src = incomingState && incomingState.clients ? incomingState : { clients: [] };
+    var rep = { added: 0, updated: 0, unchanged: 0, mergedRecords: 0 };
+    (src.clients || []).forEach(function (p) {
+      var copy = JSON.parse(JSON.stringify(p));
+      ensureClientShape(copy);
+      var ex = findMergeMatch(state, copy);
       if (ex) {
-        var newer = !ex.updatedAt || !p.updatedAt || p.updatedAt >= ex.updatedAt;
-        if (newer) {
-          var changed = false;
-          ["name", "phone", "code", "address", "type", "stay", "status", "lastVisit", "note"].forEach(function (f) { if (p[f] != null && p[f] !== ex[f]) { ex[f] = p[f]; changed = true; } });
-          if (p.updatedAt) ex.updatedAt = p.updatedAt;
-          if (changed) rep.updated++; else rep.unchanged++;
-        } else rep.unchanged++;
+        var before = JSON.stringify({ n: ex.name, a: ex.address, s: ex.stage, u: ex.updatedAt, h: (ex.visitHistory || []).length, o: (ex.orders || []).length });
+        var added = smartMergeClient(ex, copy);
+        var after = JSON.stringify({ n: ex.name, a: ex.address, s: ex.stage, u: ex.updatedAt, h: (ex.visitHistory || []).length, o: (ex.orders || []).length });
+        rep.mergedRecords += added;
+        if (before !== after) rep.updated++; else rep.unchanged++;
       } else {
-        var c = JSON.parse(JSON.stringify(p));
-        if (!c.id) c.id = uid();
-        if (!c.anon || state.clients.some(function (x) { return x.anon === c.anon; })) c.anon = assignAnon(state);
-        state.clients.push(c); rep.added++;
+        if (!copy.id) copy.id = uid();
+        if (!copy.anon || state.clients.some(function (x) { return x.anon === copy.anon; })) copy.anon = assignAnon(state);
+        state.clients.push(copy);
+        rep.added++;
       }
     });
+    if (src.settings && src.settings.originId) state.settings = Object.assign({}, state.settings, src.settings);
+    if (src.origins && src.origins.length) {
+      src.origins.forEach(function (o) {
+        var cur = (state.origins || []).filter(function (x) { return x.id === o.id; })[0];
+        if (!cur) { state.origins.push(o); return; }
+        if (!cur.address && o.address) { cur.address = o.address; cur.lat = o.lat; cur.lon = o.lon; cur.name = o.name || cur.name; }
+      });
+    }
+    if (src.plan && (!state.plan || newerStamp(src.plan.updatedAt, state.plan.updatedAt))) state.plan = JSON.parse(JSON.stringify(src.plan));
+    ensureAnons(state);
+    (state.clients || []).forEach(ensureClientShape);
+    if (state.plan) computeTimes(state, state.plan);
+    return rep;
+  }
+  function mergeProgress(state, prog) {
+    var incoming = {
+      clients: prog.clients || [],
+      settings: prog.settings,
+      origins: prog.origins,
+      plan: prog.plan,
+      plans: prog.plans
+    };
+    var rep = smartMergeState(state, incoming);
     if (prog.plan) {
       var plan = JSON.parse(JSON.stringify(prog.plan));
       plan.stops = (plan.stops || []).map(function (s) {
@@ -1324,8 +1530,6 @@
       state.plans = state.plans || [];
       prog.plans.forEach(function (p) { if (!seen[p.date + "|" + (p.savedAt || "")]) state.plans.push(p); });
     }
-    if (prog.settings && prog.settings.originId) state.settings = Object.assign({}, state.settings, prog.settings);
-    if (prog.origins && prog.origins.length) state.origins = prog.origins;
     ensureAnons(state);
     if (state.plan) computeTimes(state, state.plan);
     return rep;
@@ -1437,7 +1641,7 @@
       km += roadKm(prev, g); travel += tm;
       t += tm;
       s.arrive = hm(t);
-      var st = +s.stay || (c ? +c.stay : 12);
+      var st = +s.stay || (c ? +c.stay : 25);
       t += st; stay += st;
       s.leave = hm(t);
       s.travel = tm;
@@ -1459,13 +1663,28 @@
   }
 
   function touch(c) { if (c) c.updatedAt = new Date().toISOString(); }
+  function addVisitHistory(c, type, at) {
+    ensureClientShape(c);
+    var rec = { at: at || nowIso(), type: type === "丈量" ? "丈量" : "拜訪" };
+    var key = rec.at + "|" + rec.type;
+    if (!c.visitHistory.some(function (v) { return (v.at || "") + "|" + (v.type || "") === key; })) c.visitHistory.push(rec);
+    c.visitHistory.sort(function (a, b) { return String(a.at) < String(b.at) ? 1 : -1; });
+    c.lastVisit = (rec.at || "").slice(0, 10);
+    return rec;
+  }
   function setStopState(state, id, st) {
     var plan = state.plan; if (!plan) return;
     var s = plan.stops.filter(function (x) { return x.id === id; })[0]; if (!s) return;
     var c = findById(state, id);
     s.state = st;
     if (c) {
-      if (st === "done") { c.status = "已完成"; c.lastVisit = plan.date || todayStr(); }
+      ensureClientShape(c);
+      if (st === "done") {
+        c.status = "已完成";
+        c.lastVisit = plan.date || todayStr();
+        addVisitHistory(c, c.type, nowIso());
+        c.selectedForRoute = true;
+      }
       else if (st === "skipped") { c.status = "待排"; }
       else if (st === "pending") { c.status = "今日已排"; }
       touch(c);
@@ -1476,7 +1695,11 @@
     var plan = state.plan; if (!plan) return;
     var s = plan.stops.filter(function (x) { return x.id === id; })[0]; if (!s) return;
     var c = findById(state, id);
-    s.stay = clampStay(c ? c.type : "拜訪", min);
+    var type = c ? c.type : "拜訪";
+    var range = STAY_RANGE[type] || STAY_RANGE["拜訪"];
+    var n = parseInt(min, 10);
+    if (!isFinite(n)) n = DEFAULT_STAY[type];
+    s.stay = Math.max(range[0], Math.min(range[1], n));
     if (c) { c.stay = s.stay; touch(c); }
     plan.updatedAt = new Date().toISOString();
     computeTimes(state, plan);
@@ -1551,7 +1774,7 @@
     var keep = [];
     if (plan && opts.keepDone !== false) keep = plan.stops.filter(function (s) { return s.state === "done"; });
     var keepIds = keep.map(function (s) { return s.id; });
-    var stops = keep.concat(ids.filter(function (id) { return keepIds.indexOf(id) < 0; }).map(function (id) { var c = findById(state, id); return { id: id, anon: c ? c.anon : "", stay: c ? +c.stay : 12, state: "pending" }; }));
+    var stops = keep.concat(ids.filter(function (id) { return keepIds.indexOf(id) < 0; }).map(function (id) { var c = findById(state, id); return { id: id, anon: c ? c.anon : "", stay: c ? +c.stay : 25, state: "pending" }; }));
     var np = { date: (plan && plan.date) || opts.date || todayStr(), originId: (plan && plan.originId) || state.settings.originId, startTime: (plan && plan.startTime) || state.settings.startTime, stops: stops, updatedAt: new Date().toISOString() };
     return applyPlan(state, np);
   }
@@ -1822,7 +2045,7 @@
     var startPt = originPoint(state, originId);
     function startToken() { return startAddr ? startAddr : (startPt ? startPt.lat.toFixed(5) + "," + startPt.lon.toFixed(5) : ""); }
     if (list.length <= 10) {
-      return [{ label: "開 Google Maps 整日路線", url: mapsUrl(startToken(), list.map(function (x) { return x.c.address; })), from: list[0].n, to: list[list.length - 1].n, count: list.length }];
+      return [{ label: "開啟地圖導航", url: mapsUrl(startToken(), list.map(function (x) { return x.c.address; })), from: list[0].n, to: list[list.length - 1].n, count: list.length }];
     }
     var segs = [], i = 0, prev = null;
     while (i < list.length) {
@@ -1838,8 +2061,211 @@
     });
   }
 
+  function migrateState(state) {
+    if (!state) return state;
+    state.version = VERSION;
+    (state.clients || []).forEach(ensureClientShape);
+    return state;
+  }
+  function selectedClients(state) {
+    return (state.clients || []).filter(function (c) { return c.selectedForRoute && c.status !== "暫緩／沒案子"; });
+  }
+  function planSelected(state, opts) {
+    opts = opts || {};
+    var origin = getOrigin(state, opts.originId);
+    var chosen = selectedClients(state).filter(function (c) { return c.status !== "已完成" || (state.plan && state.plan.stops.some(function (s) { return s.id === c.id && s.state === "done"; })); });
+    var pending = chosen.filter(function (c) { return !(state.plan && state.plan.stops.some(function (s) { return s.id === c.id && s.state === "done"; })); });
+    var pts = pending.map(ptOf);
+    var order = pts.length ? optimizeRoute(origin, pts).order.map(function (i) { return pts[i].c; }) : [];
+    var doneStops = [];
+    if (state.plan && opts.keepDone !== false) {
+      doneStops = state.plan.stops.filter(function (s) { return s.state === "done"; });
+    }
+    var doneIds = doneStops.map(function (s) { return s.id; });
+    var plan = {
+      date: opts.date || todayStr(), originId: origin.id, startTime: opts.startTime || state.settings.startTime || "09:00",
+      stops: doneStops.concat(order.filter(function (c) { return doneIds.indexOf(c.id) < 0; }).map(function (c) {
+        return { id: c.id, anon: c.anon, stay: +c.stay || DEFAULT_STAY[c.type], state: "pending" };
+      })),
+      updatedAt: nowIso()
+    };
+    computeTimes(state, plan);
+    return { plan: plan, chosen: order };
+  }
+  function postponeStop(state, id) {
+    var plan = state.plan; if (!plan) return false;
+    var s = plan.stops.filter(function (x) { return x.id === id; })[0];
+    if (!s || s.state === "done") return false;
+    plan.stops = plan.stops.filter(function (x) { return x.id !== id; });
+    var c = findById(state, id);
+    if (c) {
+      ensureClientShape(c);
+      c.selectedForRoute = false;
+      if (c.status === "今日已排") c.status = "待排";
+      touch(c);
+    }
+    plan.updatedAt = nowIso();
+    computeTimes(state, plan);
+    return true;
+  }
+  function replanRemaining(state) {
+    var plan = state.plan; if (!plan) return null;
+    var origin = getOrigin(state, plan.originId);
+    var done = plan.stops.filter(function (s) { return s.state === "done"; });
+    var pendingIds = {};
+    plan.stops.forEach(function (s) { if (s.state !== "done") pendingIds[s.id] = 1; });
+    selectedClients(state).forEach(function (c) { if (c.status !== "已完成") pendingIds[c.id] = 1; });
+    done.forEach(function (s) { delete pendingIds[s.id]; });
+    var pending = Object.keys(pendingIds).map(function (id) { return findById(state, id); }).filter(Boolean);
+    var pts = pending.map(ptOf);
+    var order = pts.length ? optimizeRoute(origin, pts).order.map(function (i) { return pts[i].c; }) : [];
+    plan.stops = done.concat(order.map(function (c) {
+      var old = plan.stops.filter(function (s) { return s.id === c.id; })[0];
+      return { id: c.id, anon: c.anon, stay: old ? old.stay : (+c.stay || DEFAULT_STAY[c.type]), state: "pending" };
+    }));
+    plan.updatedAt = nowIso();
+    applyPlan(state, plan);
+    return plan;
+  }
+  function parseOriginsRows(rows) {
+    if (!rows || !rows.length) return [];
+    var header = rows[0] || [];
+    var idx = { id: -1, name: -1, address: -1, lat: -1, lon: -1 };
+    header.forEach(function (h, i) {
+      var k = headerKey(h);
+      if (k === "id" || k === "代號") idx.id = i;
+      else if (k === "name" || k === "名稱") idx.name = i;
+      else if (k === "address" || k === "地址") idx.address = i;
+      else if (k === "lat" || k === "緯度") idx.lat = i;
+      else if (k === "lon" || k === "lng" || k === "經度") idx.lon = i;
+    });
+    var start = (idx.id >= 0 || idx.address >= 0) ? 1 : 0;
+    var out = [];
+    for (var r = start; r < rows.length; r++) {
+      var row = rows[r] || [];
+      var id = String(row[idx.id >= 0 ? idx.id : 0] || "").trim().toLowerCase();
+      if (id !== "ty" && id !== "tc") continue;
+      var item = {
+        id: id,
+        name: String(row[idx.name >= 0 ? idx.name : 1] || "").trim(),
+        address: norm(row[idx.address >= 0 ? idx.address : 2] || ""),
+        lat: idx.lat >= 0 && row[idx.lat] !== "" && row[idx.lat] != null ? +row[idx.lat] : null,
+        lon: idx.lon >= 0 && row[idx.lon] !== "" && row[idx.lon] != null ? +row[idx.lon] : null
+      };
+      if (item.lat != null && !isFinite(item.lat)) item.lat = null;
+      if (item.lon != null && !isFinite(item.lon)) item.lon = null;
+      out.push(item);
+    }
+    return out;
+  }
+  function applyOriginsFromSheet(state, rows) {
+    var list = parseOriginsRows(rows);
+    var applied = 0;
+    list.forEach(function (item) {
+      var o = (state.origins || []).filter(function (x) { return x.id === item.id; })[0];
+      if (!o) return;
+      if (item.name) o.name = item.name;
+      if (item.address) o.address = item.address;
+      if (item.lat != null && item.lon != null) { o.lat = +(+item.lat).toFixed(5); o.lon = +(+item.lon).toFixed(5); }
+      else if (o.address) {
+        var g = geocode(o.address);
+        var c = { address: o.address, note: "" };
+        var loc = locateClient(c);
+        o.lat = loc.lat != null ? +(+loc.lat).toFixed(5) : g.lat;
+        o.lon = loc.lon != null ? +(+loc.lon).toFixed(5) : g.lon;
+        o.region = g.region || o.region;
+      }
+      applied++;
+    });
+    return { applied: applied, origins: list };
+  }
+  function splitWorkbookTables(tables) {
+    var clients = [], origins = [];
+    (tables || []).forEach(function (t) {
+      if (isOriginsSheetName(t.name)) origins.push(t);
+      else clients.push(t);
+    });
+    return { clientTables: clients, originTables: origins };
+  }
+  function storageOf(store) {
+    if (store) return store;
+    try { if (root.localStorage) return root.localStorage; } catch (e) {}
+    return null;
+  }
+  function loadSnapshots(store) {
+    var s = storageOf(store); if (!s) return [];
+    try { var t = s.getItem(SNAP_KEY); var arr = t ? JSON.parse(t) : []; return Array.isArray(arr) ? arr : []; } catch (e) { return []; }
+  }
+  function persistSnapshots(list, store) {
+    var s = storageOf(store); if (!s) return false;
+    var snaps = (list || []).slice(-SNAP_MAX);
+    while (snaps.length) {
+      try { s.setItem(SNAP_KEY, JSON.stringify(snaps)); return true; }
+      catch (e) { snaps.shift(); }
+    }
+    try { s.setItem(SNAP_KEY, "[]"); } catch (e2) {}
+    return false;
+  }
+  function saveSnapshot(state, reason, store) {
+    var snaps = loadSnapshots(store);
+    var item = {
+      id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      at: nowIso(),
+      reason: reason || "手動留下的版本",
+      clientCount: (state.clients || []).length,
+      snapshot: stripCache(state)
+    };
+    snaps.push(item);
+    while (snaps.length > SNAP_MAX) snaps.shift();
+    persistSnapshots(snaps, store);
+    return item;
+  }
+  function restoreSnapshot(stateHolder, id, store) {
+    var snaps = loadSnapshots(store);
+    var hit = snaps.filter(function (x) { return x.id === id; })[0];
+    if (!hit || !hit.snapshot) return null;
+    saveSnapshot(stateHolder, "復原先前版本前", store);
+    return JSON.parse(JSON.stringify(hit.snapshot));
+  }
+  function clearSnapshots(store) {
+    var s = storageOf(store); if (!s) return;
+    try { s.removeItem(SNAP_KEY); } catch (e) {}
+  }
+  function clientAdminList(state) {
+    var A = adminApi();
+    var clients = state.clients || [];
+    if (!A) return clients.map(function () { return { city: "未知縣市", district: "未知行政區" }; });
+    return A.resolveClientsAdmin(clients);
+  }
+  function setClientType(c, type) {
+    if (!c) return;
+    var t = type === "丈量" ? "丈量" : "拜訪";
+    c.type = t;
+    c.stay = DEFAULT_STAY[t];
+    markEdited(c, ["type", "stay"]);
+  }
+  function addOrder(c, order) {
+    ensureClientShape(c);
+    var item = { date: order.date || todayStr(), item: String(order.item || "").trim(), amount: +order.amount || 0 };
+    c.orders.push(item);
+    markEdited(c, ["orders"]);
+    return item;
+  }
+  function removeOrder(c, idx) {
+    ensureClientShape(c);
+    if (idx >= 0 && idx < c.orders.length) c.orders.splice(idx, 1);
+    markEdited(c, ["orders"]);
+  }
+  function toggleStage(c, stage) {
+    ensureClientShape(c);
+    c.stage = c.stage === stage ? "" : (normStage(stage) || "");
+    markEdited(c, ["stage"]);
+    return c.stage;
+  }
+
   root.VisitEngine = {
-    VERSION: VERSION, STATUS: STATUS, TYPES: TYPES, DEFAULT_STAY: DEFAULT_STAY, STAY_RANGE: STAY_RANGE,
+    VERSION: VERSION, STATUS: STATUS, TYPES: TYPES, STAGES: STAGES, DEFAULT_STAY: DEFAULT_STAY, STAY_RANGE: STAY_RANGE, STAY_STEP: STAY_STEP,
+    SNAP_KEY: SNAP_KEY, SNAP_MAX: SNAP_MAX,
     DISTRICTS: DISTRICTS, ROADS: ROADS, DEFAULT_ORIGINS: DEFAULT_ORIGINS, DEFAULT_TC_ORIGIN_NAME: DEFAULT_TC_ORIGIN_NAME,
     norm: norm, digits: digits, normPhone: normPhone, normAddr: normAddr, normName: normName, migrateDefaultOrigins: migrateDefaultOrigins,
     geocode: geocode, detectRegion: detectRegion, extractRoad: extractRoad, coarseArea: coarseArea,
@@ -1855,6 +2281,12 @@
     setRoadIndex: setRoadIndex, hasRoadIndex: hasRoadIndex, locateClient: locateClient, refreshPlaces: refreshPlaces, setMobileMode: setMobileMode, mainHouseNo: mainHouseNo,
     dayMapModel: dayMapModel, dayRouteLinks: dayRouteLinks, originPoint: originPoint,
     mapsUrl: mapsUrl, mapsSingle: mapsSingle, mapsSegments: mapsSegments, mapsSegmentsFor: mapsSegmentsFor, mapsUrlIsClean: mapsUrlIsClean,
-    deidentifiedList: deidentifiedList, leakCheck: leakCheck, parseCodes: parseCodes, telHref: telHref, hm: hm
+    deidentifiedList: deidentifiedList, leakCheck: leakCheck, parseCodes: parseCodes, telHref: telHref, hm: hm,
+    ensureClientShape: ensureClientShape, migrateState: migrateState, markEdited: markEdited, addVisitHistory: addVisitHistory,
+    smartMergeState: smartMergeState, smartMergeClient: smartMergeClient, planSelected: planSelected, selectedClients: selectedClients,
+    postponeStop: postponeStop, replanRemaining: replanRemaining, parseOriginsRows: parseOriginsRows, applyOriginsFromSheet: applyOriginsFromSheet,
+    splitWorkbookTables: splitWorkbookTables, isOriginsSheetName: isOriginsSheetName,
+    loadSnapshots: loadSnapshots, saveSnapshot: saveSnapshot, restoreSnapshot: restoreSnapshot, persistSnapshots: persistSnapshots, clearSnapshots: clearSnapshots,
+    clientAdminList: clientAdminList, setClientType: setClientType, addOrder: addOrder, removeOrder: removeOrder, toggleStage: toggleStage, nowIso: nowIso
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

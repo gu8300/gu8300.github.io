@@ -100,7 +100,7 @@
     var pref = "auto"; // auto | street | offline
     var mode = "offline";
     var leafletMap = null, layerGroup = null, tileOk = 0, tileErr = 0, tileTimer = null;
-    var model = null, selectedId = null, streetFailed = false, destroyed = false;
+    var model = null, selectedId = null, streetFailed = false, destroyed = false, needsRedraw = false;
     var listeners = [];
 
     container.classList.add("dm-root");
@@ -109,6 +109,17 @@
     var sbox = container.querySelector(".dm-svgbox");
     var badge = container.querySelector(".dm-badge");
 
+    function containerVisible() {
+      if (!container) return false;
+      var node = container;
+      while (node && node !== root.document.body) {
+        if (node.classList && node.classList.contains("hidden")) return false;
+        if (node.hasAttribute && node.hasAttribute("hidden")) return false;
+        node = node.parentNode;
+      }
+      var w = container.clientWidth, h = container.clientHeight;
+      return w > 0 && h > 0;
+    }
     function canStreet() {
       return !!(root.L && root.L.map) && root.navigator && root.navigator.onLine !== false && !streetFailed;
     }
@@ -140,27 +151,44 @@
     }
 
 
-    // 位置幾乎重疊的站（例如同一路口）以小圓圈錯開顯示，編號才不會互相蓋住；路線仍依順序連接
+    // 同點錯開改用固定地面距離（約 35 公尺），不依當下 zoom 的像素換算，避免 zoom 0 時跨海大圓圈
+    var JITTER_DEG = 0.00032;
+    var NEAR_M = 25;
+    function metersBetween(a, b) {
+      var R = 6371000, toRad = Math.PI / 180;
+      var dLat = (b.lat - a.lat) * toRad, dLon = (b.lon - a.lon) * toRad;
+      var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+    }
     function displayLatLngs() {
-      var L = root.L;
       var out = {};
-      if (!leafletMap) return out;
-      var z = leafletMap.getZoom();
       var items = [];
-      model.stops.forEach(function (s) { if (hasXY(s)) { var p = leafletMap.project(L.latLng([s.lat, s.lon]), z); items.push({ id: s.id, x: p.x, y: p.y }); } });
-      var before = items.map(function (p) { return { x: p.x, y: p.y }; });
-      spread(items, 34);
+      model.stops.forEach(function (s) { if (hasXY(s)) items.push({ id: s.id, lat: s.lat, lon: s.lon }); });
+      var used = {};
       items.forEach(function (p, i) {
-        if (p.x === before[i].x && p.y === before[i].y) { out[p.id] = null; return; }
-        var ll = leafletMap.unproject(L.point(p.x, p.y), z);
-        out[p.id] = [ll.lat, ll.lng];
+        if (used[p.id]) return;
+        var group = [p];
+        for (var j = i + 1; j < items.length; j++) {
+          if (!used[items[j].id] && metersBetween(p, items[j]) < NEAR_M) group.push(items[j]);
+        }
+        if (group.length < 2) { out[p.id] = null; used[p.id] = 1; return; }
+        var lat0 = group.reduce(function (a, x) { return a + x.lat; }, 0) / group.length;
+        var lon0 = group.reduce(function (a, x) { return a + x.lon; }, 0) / group.length;
+        var dLat = JITTER_DEG, dLon = JITTER_DEG / (Math.cos(lat0 * Math.PI / 180) || 1);
+        group.forEach(function (g, k) {
+          var a = -Math.PI / 2 + k * 2 * Math.PI / group.length;
+          out[g.id] = [lat0 + Math.sin(a) * dLat, lon0 + Math.cos(a) * dLon];
+          used[g.id] = 1;
+        });
       });
       return out;
     }
 
     function drawStreet() {
       var L = root.L;
+      if (!containerVisible()) { needsRedraw = true; return; }
       lbox.hidden = false; sbox.hidden = true;
+      if (lbox.clientWidth === 0 || lbox.clientHeight === 0) { needsRedraw = true; return; }
       if (!leafletMap) {
         leafletMap = L.map(lbox, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, tap: true });
         tileOk = 0; tileErr = 0;
@@ -189,6 +217,8 @@
       var pre = [];
       if (hasXY(model.origin)) pre.push([model.origin.lat, model.origin.lon]);
       model.stops.forEach(function (s) { if (hasXY(s)) pre.push([s.lat, s.lon]); });
+      leafletMap.invalidateSize(false);
+      if (leafletMap.getSize().x <= 0 || leafletMap.getSize().y <= 0) { needsRedraw = true; return; }
       if (pre.length) leafletMap.fitBounds(L.latLngBounds(pre).pad(0.22), { maxZoom: 16, animate: false });
       var disp = displayLatLngs();
       model.stops.forEach(function (s) {
@@ -209,9 +239,9 @@
           L2.marker(mid, { interactive: false, keyboard: false, icon: L2.divIcon({ className: "dm-divicon", html: '<div class="dm-arrow" style="transform:rotate(' + ang.toFixed(1) + 'deg)"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(layerGroup);
         }
       }
-      if (bounds.length) leafletMap.fitBounds(L2.latLngBounds(bounds).pad(0.18), { maxZoom: 16, animate: false });
+      if (bounds.length) leafletMap.fitBounds(L2.latLngBounds(bounds).pad(0.18), { maxZoom: 16, padding: [28, 28], animate: false });
       else leafletMap.setView([23.8, 121], 7, { animate: false });
-      setTimeout(function () { if (leafletMap) leafletMap.invalidateSize(false); }, 0);
+      needsRedraw = false;
     }
 
     function fallbackFromTiles() {
@@ -235,6 +265,7 @@
 
     function draw() {
       if (!model || destroyed) return;
+      if (!containerVisible()) { needsRedraw = true; return; }
       if (wantStreet()) {
         mode = "street";
         try { drawStreet(); } catch (e) { streetFailed = true; mode = "offline"; destroyLeaflet(); drawSvg(); }
@@ -246,7 +277,12 @@
       setBadge(); notify();
     }
 
-    function onResize() { if (model && mode === "offline") drawSvg(); else if (leafletMap) { leafletMap.invalidateSize(false); draw(); } }
+    function onResize() {
+      if (!containerVisible()) { needsRedraw = true; return; }
+      if (model && mode === "offline") drawSvg();
+      else if (leafletMap) { leafletMap.invalidateSize(false); draw(); }
+      else draw();
+    }
     function onOnline() { streetFailed = false; draw(); }
     function onOffline() { draw(); }
     root.addEventListener("resize", onResize);
@@ -264,6 +300,21 @@
       select: function (id, silent) { selectedId = id; draw(); if (!silent && options.onSelect) options.onSelect(id); },
       getSelected: function () { return selectedId; },
       refresh: draw,
+      onVisible: function () {
+        if (!model || destroyed) return;
+        if (!containerVisible()) { needsRedraw = true; return; }
+        if (leafletMap) leafletMap.invalidateSize(false);
+        if (leafletMap && (leafletMap.getSize().x <= 0 || leafletMap.getSize().y <= 0)) { needsRedraw = true; return; }
+        draw();
+      },
+      needsRedraw: function () { return needsRedraw; },
+      getDebug: function () {
+        var zoom = leafletMap ? leafletMap.getZoom() : null;
+        var size = leafletMap ? leafletMap.getSize() : { x: container.clientWidth, y: container.clientHeight };
+        var marks = [];
+        if (model) model.stops.forEach(function (s) { if (hasXY(s)) marks.push({ id: s.id, lat: s.lat, lon: s.lon }); });
+        return { zoom: zoom, width: size.x, height: size.y, mode: mode, visible: containerVisible(), marks: marks, needsRedraw: needsRedraw };
+      },
       destroy: function () { destroyed = true; destroyLeaflet(); listeners.forEach(function (l) { root.removeEventListener(l[0], l[1]); }); }
     };
   }
