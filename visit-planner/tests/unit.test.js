@@ -312,6 +312,35 @@ test("快照：匯入前產生、還原退回、超過 10 筆只留最新 10", (
     assert.strictEqual(s.origins[0].address, "");
   });
 
+  test("去識別清單：合成姓名未外洩時 leakCheck 為空", () => {
+    const s = synthState();
+    addClient(s, { name: "合成甲", phone: "0900000011", address: "桃園市桃園區合成路11號", type: "拜訪" });
+    const r = E.deidentifiedList(s, { originId: "ty", scope: "region" });
+    assert.ok(r.text.indexOf("合成甲") < 0, "去識別清單不可含姓名");
+    assert.ok(r.text.indexOf("0900000011") < 0, "去識別清單不可含電話");
+    assert.ok(r.text.indexOf("11號") < 0, "去識別清單不可含門牌");
+    assert.strictEqual(r.leaks.length, 0, "通過案例 leakCheck 應為空，實際 " + JSON.stringify(r.leaks));
+  });
+  test("去識別清單：姓名出現在輸出時 leakCheck 只回報代號、不回傳姓名", () => {
+    const s = synthState();
+    const c = addClient(s, { name: "外勤人員", phone: "0900000012", address: "桃園市桃園區合成路12號", type: "拜訪" });
+    const r = E.deidentifiedList(s, { originId: "ty", scope: "region" });
+    assert.ok(r.leaks.some((x) => x === "姓名:" + c.anon), "應標出姓名檢查失敗與代號");
+    assert.ok(r.leaks.join("\n").indexOf("外勤人員") < 0, "失敗項目不可回傳姓名本身");
+    assert.ok(r.leaks.join("\n").indexOf("0900000012") < 0, "失敗項目不可回傳電話本身");
+  });
+  test("去識別清單：門牌殘留時 leakCheck 不回傳地址原文", () => {
+    const s = synthState();
+    const c = addClient(s, { name: "合成乙", phone: "0900000013", address: "桃園市桃園區合成路13號", type: "拜訪" });
+    c.place = { label: "桃園區合成路13號", kind: "road", lat: 24.99, lon: 121.30, for: c.address };
+    const r = E.deidentifiedList(s, { originId: "ty", scope: "region" });
+    assert.ok(r.leaks.some((x) => x.indexOf("門牌") === 0), "應標出門牌檢查失敗");
+    r.leaks.forEach((x) => {
+      assert.ok(x.indexOf("13號") < 0, "失敗項目不可回傳門牌：" + x);
+      assert.ok(x.indexOf("合成路") < 0, "失敗項目不可回傳路名門牌：" + x);
+    });
+  });
+
   console.log("\n" + passed + " passed, " + failed + " failed");
   if (failed) process.exit(1);
 })();

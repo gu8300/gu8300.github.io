@@ -10,4 +10,5 @@ function run(file) {
 run("unit.test.js");
 run("privacy.test.js");
 run("browser.test.js");
+run("deid-copy.test.js");
 console.log("all visit-planner tests passed");

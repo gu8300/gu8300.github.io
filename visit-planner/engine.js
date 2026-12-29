@@ -1885,8 +1885,10 @@
       if (!/^C\d+｜/.test(ln)) return;
       var area = ln.split("｜")[1] || "";
       var cleaned = area.replace(/ \d+00號段$/, "").replace(/ 100號內$/, "");
-      if (/\d/.test(cleaned)) leaks.push("門牌數字:" + ln);
-      if (/號|\d+樓|巷|弄|室|社區|大樓/.test(cleaned)) leaks.push("門牌細節:" + ln);
+      var codeM = ln.match(/^(C\d+)/);
+      var leakCode = codeM ? codeM[1] : "";
+      if (/\d/.test(cleaned)) leaks.push("門牌數字:" + leakCode);
+      if (/號|\d+樓|巷|弄|室|社區|大樓/.test(cleaned)) leaks.push("門牌細節:" + leakCode);
     });
     return leaks;
   }

@@ -290,7 +290,7 @@ var E = globalThis.VisitEngine;
 var KEY = "visitPlannerPWA.v1";
 var bootDirty = false;
 var state = load();
-var ui = { tab:"today", filter:"全部", q:"", deidScope:"region", city:"全部縣市", dist:"全部行政區", jsonMode:"smart", histOpen:false };
+var ui = { tab:"today", filter:"全部", q:"", deidScope:"region", city:"全部縣市", dist:"全部行政區", jsonMode:"smart", histOpen:false, deidBlocked:false, deidSafeText:"" };
 var roadReady = null;
 
 function $(id){ return document.getElementById(id); }
@@ -814,15 +814,76 @@ function originLocText(o){
 
 // ---------- 去識別化 ----------
 $("deidScope").querySelectorAll("button").forEach(function(b){ b.onclick=function(){ ui.deidScope=b.dataset.s; $("deidScope").querySelectorAll("button").forEach(function(x){x.classList.toggle("on",x===b);}); }; });
+function describeDeidLeaks(leaks){
+  var seen = {}, out = [];
+  (leaks || []).forEach(function(item){
+    var s = String(item || ""), kind = "去識別", code = "";
+    var m = s.match(/^(姓名|電話|內部代號|備註):(C\d+)$/);
+    if(m){ kind = m[1]; code = m[2]; }
+    else if((m = s.match(/^(門牌數字|門牌細節):(C\d+)$/))){ kind = m[1]; code = m[2]; }
+    else if(/^門牌數字:/.test(s)) kind = "門牌數字";
+    else if(/^門牌細節:/.test(s)) kind = "門牌細節";
+    else if(/^(姓名|電話|內部代號|備註):/.test(s)) kind = s.split(":")[0];
+    var label = kind + "檢查未通過" + (code ? "（代號 " + code + "）" : "");
+    if(seen[label]) return;
+    seen[label] = 1; out.push(label);
+  });
+  return out;
+}
+function collectDeidLeaks(r){
+  var leaks = (r && r.leaks && r.leaks.length) ? r.leaks.slice() : [];
+  var again = E.leakCheck((r && r.text) || "", state);
+  (again || []).forEach(function(x){ if(leaks.indexOf(x) < 0) leaks.push(x); });
+  return leaks;
+}
+function blockDeidEmit(leaks){
+  var ta = $("deidText");
+  ta.value = "";
+  ta.classList.add("hidden");
+  ui.deidBlocked = true;
+  ui.deidSafeText = "";
+  var msg = $("deidMsg");
+  var items = describeDeidLeaks(leaks);
+  msg.className = "msg warn-t";
+  msg.textContent = "去識別檢查未通過，未複製也未分享。失敗項目：\n" + items.map(function(x){ return "・" + x; }).join("\n");
+  toast("去識別檢查未通過，未複製");
+}
+async function copyDeidentifiedText(text){
+  try{ await navigator.clipboard.writeText(text); toast("已複製去識別清單"); }
+  catch(e){
+    var ta = $("deidText"); ta.focus(); ta.select();
+    try{ document.execCommand("copy"); toast("已複製去識別清單"); }
+    catch(_){ toast("請長按下方文字手動複製"); }
+  }
+}
+async function shareDeidentifiedText(text){
+  if(!navigator.share) return "unsupported";
+  try{ await navigator.share({ title: "去識別清單", text: text }); return "shared"; }
+  catch(e){ if(e && e.name === "AbortError") return "cancel"; return "failed"; }
+}
+async function emitDeidentifiedText(text, mode){
+  if(ui.deidBlocked || !text || text !== ui.deidSafeText) return false;
+  if(mode === "share"){ await shareDeidentifiedText(text); return true; }
+  await copyDeidentifiedText(text);
+  return true;
+}
+$("deidText").addEventListener("copy", function(e){
+  if(ui.deidBlocked){ e.preventDefault(); }
+});
+$("deidText").addEventListener("cut", function(e){
+  if(ui.deidBlocked){ e.preventDefault(); }
+});
 $("deidCopy").onclick=async function(){
   if(E.hasRoadIndex()) E.refreshPlaces(state);
   var r = E.deidentifiedList(state, { originId: state.settings.originId, scope: ui.deidScope });
+  var leaks = collectDeidLeaks(r);
+  if(leaks.length){ blockDeidEmit(leaks); return; }
+  ui.deidBlocked = false;
+  ui.deidSafeText = r.text;
   var ta=$("deidText"); ta.value=r.text; ta.classList.remove("hidden");
   var msg=$("deidMsg");
-  if(r.leaks && r.leaks.length){ msg.className="msg warn-t"; msg.textContent="偵測到可能外洩的內容（"+r.leaks.length+" 項），請先檢查再複製。"; }
-  else { msg.className="msg ok-t"; msg.textContent="已產生 "+r.count+" 位的去識別清單，檢查無姓名、電話、門牌。"; }
-  try{ await navigator.clipboard.writeText(r.text); toast("已複製去識別清單"); }
-  catch(e){ ta.focus(); ta.select(); try{ document.execCommand("copy"); toast("已複製去識別清單"); }catch(_){ toast("請長按下方文字手動複製"); } }
+  msg.className="msg ok-t"; msg.textContent="已產生 "+r.count+" 位的去識別清單，檢查無姓名、電話、門牌。";
+  await emitDeidentifiedText(r.text, "copy");
 };
 $("deidApply").onclick=function(){
   var r = E.parseCodes($("deidPaste").value, state);
@@ -902,7 +963,7 @@ function render(){
   if(ui.tab==="data"){ renderOriginForms(); renderSnapshots(); $("storeInfo").textContent = "資料只存在這支手機，不會上傳。客戶 " + state.clients.length + " 位" + (state.progressExportedAt ? "・上次匯出 " + state.progressExportedAt.slice(0,10) : ""); }
   if(ui.tab==="today" && dayMap) setTimeout(function(){ dayMap.onVisible(); }, 30);
 }
-window.VisitApp = { get state(){ return state; }, setState:function(s){ state=normalize(s); save(); render(); }, render:render, doImport:doImport, originsForExport:originsForExport, getDayMap:function(){ return dayMap; } };
+window.VisitApp = { get state(){ return state; }, setState:function(s){ state=normalize(s); save(); render(); }, render:render, doImport:doImport, originsForExport:originsForExport, getDayMap:function(){ return dayMap; }, emitDeidentifiedText:emitDeidentifiedText };
 var bootDedupe = E.dedupeClients(state);
 if(bootDedupe.mergedCount) bootDirty = true;
 if(bootDirty) save();
